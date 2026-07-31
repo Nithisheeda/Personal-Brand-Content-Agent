@@ -3,6 +3,7 @@ import DropZone from './components/DropZone.jsx';
 import PersonaPanel from './components/PersonaPanel.jsx';
 import DraftCard from './components/DraftCard.jsx';
 import { generateDrafts } from './lib/generateDrafts.js';
+import { useLocalStorage } from './hooks/useLocalStorage.js';
 
 const DEFAULT_PERSONA = {
   voiceNote:
@@ -15,21 +16,25 @@ const EMPTY_DRAFTS = { analytical: '', philosophical: '', punchy: '' };
 
 export default function App() {
   const [input, setInput] = useState('');
-  const [persona, setPersona] = useState(DEFAULT_PERSONA);
+  const [inputMode, setInputMode] = useLocalStorage('engine1.inputMode', 'auto');
+  const [persona, setPersona] = useLocalStorage('engine1.persona', DEFAULT_PERSONA);
   const [personaOpen, setPersonaOpen] = useState(false);
   const [drafts, setDrafts] = useState(EMPTY_DRAFTS);
   const [isGenerating, setIsGenerating] = useState(false);
   const [hasGenerated, setHasGenerated] = useState(false);
+  const [genStatus, setGenStatus] = useState(null); // { source: 'ai' | 'mock', error?: string }
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     if (!input.trim()) return;
     setIsGenerating(true);
-    // Small artificial delay so the loading state reads as real "processing".
-    setTimeout(() => {
-      setDrafts(generateDrafts(input, persona));
-      setIsGenerating(false);
+    try {
+      const { drafts: result, source, error } = await generateDrafts(input, persona, inputMode);
+      setDrafts(result);
+      setGenStatus({ source, error });
       setHasGenerated(true);
-    }, 650);
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   const updateDraft = (variant, value) => {
@@ -59,6 +64,8 @@ export default function App() {
           <DropZone
             value={input}
             onChange={setInput}
+            mode={inputMode}
+            onModeChange={setInputMode}
             onGenerate={handleGenerate}
             isGenerating={isGenerating}
           />
@@ -76,6 +83,18 @@ export default function App() {
               Editor &amp; Approval Bench
             </h2>
             <div className="h-px flex-1 bg-white/5" />
+            {hasGenerated && genStatus && (
+              <span
+                className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                  genStatus.source === 'ai'
+                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                    : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                }`}
+                title={genStatus.error || undefined}
+              >
+                {genStatus.source === 'ai' ? 'Live AI drafts' : 'Mock templates (no API key)'}
+              </span>
+            )}
           </div>
 
           {hasGenerated ? (

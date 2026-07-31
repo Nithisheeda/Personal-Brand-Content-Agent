@@ -1,16 +1,50 @@
-# React + Vite
+# Personal Brand Content Agent (Engine 1)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A dark-mode React + Vite + Tailwind app that turns dropped knowledge (links, raw
+thoughts, quotes, case notes, voice notes) into three distinct post drafts —
+Analytical, Philosophical, and Punchy Builder — through an editable approval
+bench with an X/Twitter character counter and copy-to-clipboard.
 
-Currently, two official plugins are available:
+## Setup
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm install
+cp .env.example .env   # optional — see below
+npm run dev
+```
 
-## React Compiler
+## Live AI generation (optional)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+By default the app runs entirely on local mock templates — no network calls,
+no API key required. To generate real drafts via Claude, set an API key:
 
-## Expanding the Oxlint configuration
+```bash
+# .env
+VITE_ANTHROPIC_API_KEY=sk-ant-...
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Optional overrides:
+
+- `VITE_AI_MODEL` — defaults to `claude-opus-5`.
+- `VITE_AI_BASE_URL` — point at an Anthropic-API-compatible endpoint (e.g. a
+  self-hosted proxy) instead of `https://api.anthropic.com`.
+
+If the key is missing, or a live request fails for any reason (network,
+refusal, rate limit), the app falls back to the mock generator automatically
+and flags the result as "Mock templates" in the UI.
+
+**Note:** the API key is used client-side (`dangerouslyAllowBrowser: true`)
+since this is a personal, single-user tool with no backend. Don't deploy this
+build publicly with a real key embedded — anyone who can load the page can
+read it from the bundle's environment.
+
+## Persistence
+
+Persona voice, tone tags, interest tags, and the selected input mode are
+saved to `localStorage` and restored on refresh.
+
+## Scripts
+
+- `npm run dev` — start the dev server
+- `npm run build` — production build
+- `npm run lint` — oxlint

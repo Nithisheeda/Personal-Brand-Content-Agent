@@ -1,5 +1,61 @@
-export default function DropZone({ value, onChange, onGenerate, isGenerating }) {
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { parseInput, summarizeCounts } from '../lib/contentParser.js';
+
+const MODES = [
+  { id: 'auto', label: 'Auto-detect' },
+  { id: 'text', label: 'Text' },
+  { id: 'link', label: 'Link' },
+  { id: 'voice', label: 'Voice note' },
+];
+
+function getSpeechRecognition() {
+  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+}
+
+export default function DropZone({ value, onChange, mode, onModeChange, onGenerate, isGenerating }) {
   const charCount = value.length;
+  const [isRecording, setIsRecording] = useState(false);
+  const recognitionRef = useRef(null);
+  const speechSupported = useMemo(() => Boolean(getSpeechRecognition()), []);
+
+  const { counts } = useMemo(() => parseInput(value, mode), [value, mode]);
+  const breakdown = summarizeCounts(counts);
+
+  useEffect(() => {
+    return () => recognitionRef.current?.stop();
+  }, []);
+
+  const toggleRecording = () => {
+    if (isRecording) {
+      recognitionRef.current?.stop();
+      return;
+    }
+
+    const SpeechRecognition = getSpeechRecognition();
+    if (!SpeechRecognition) return;
+
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.lang = 'en-US';
+
+    recognition.onresult = (event) => {
+      let transcript = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        transcript += event.results[i][0].transcript;
+      }
+      if (transcript.trim()) {
+        onChange(value ? `${value}\n\n${transcript.trim()}` : transcript.trim());
+        onModeChange('voice');
+      }
+    };
+    recognition.onerror = () => setIsRecording(false);
+    recognition.onend = () => setIsRecording(false);
+
+    recognitionRef.current = recognition;
+    recognition.start();
+    setIsRecording(true);
+  };
 
   return (
     <section className="rounded-2xl border border-white/10 bg-neutral-900/60 p-5 shadow-xl shadow-black/20 backdrop-blur">
@@ -17,17 +73,49 @@ export default function DropZone({ value, onChange, onGenerate, isGenerating }) 
         </span>
       </div>
 
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {MODES.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => onModeChange(m.id)}
+            className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+              mode === m.id
+                ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-300'
+                : 'border-white/10 bg-white/[0.02] text-neutral-500 hover:border-white/20 hover:text-neutral-300'
+            }`}
+          >
+            {m.label}
+          </button>
+        ))}
+
+        <button
+          type="button"
+          onClick={toggleRecording}
+          disabled={!speechSupported}
+          title={speechSupported ? 'Dictate a voice note' : 'Voice input not supported in this browser'}
+          className={`ml-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-30 ${
+            isRecording
+              ? 'border-red-400/50 bg-red-500/15 text-red-300'
+              : 'border-white/10 bg-white/[0.02] text-neutral-400 hover:border-white/20 hover:text-neutral-200'
+          }`}
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${isRecording ? 'animate-pulse bg-red-400' : 'bg-neutral-500'}`} />
+          {isRecording ? 'Recording…' : 'Voice note'}
+        </button>
+      </div>
+
       <textarea
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={`e.g. "The map is not the territory — Korzybski" or a link to a paper on transformer scaling laws, or a note from today's board meeting...`}
         rows={8}
-        className="mt-4 w-full resize-y rounded-xl border border-white/10 bg-neutral-950/70 p-4 text-sm leading-relaxed text-neutral-100 placeholder:text-neutral-600 outline-none transition focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20"
+        className="mt-3 w-full resize-y rounded-xl border border-white/10 bg-neutral-950/70 p-4 text-sm leading-relaxed text-neutral-100 placeholder:text-neutral-600 outline-none transition focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20"
       />
 
       <div className="mt-4 flex items-center justify-between gap-3">
         <p className="text-xs text-neutral-500">
-          {value.trim() ? 'Ready to process.' : 'Drop something in to get started.'}
+          {breakdown ? breakdown : value.trim() ? 'Ready to process.' : 'Drop something in to get started.'}
         </p>
         <button
           onClick={onGenerate}
