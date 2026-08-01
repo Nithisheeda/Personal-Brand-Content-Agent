@@ -87,7 +87,7 @@ export default function DropZone({
             key={m.id}
             type="button"
             onClick={() => onModeChange(m.id)}
-            className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+            className={`rounded-full border px-3 py-2 text-xs font-medium transition active:scale-95 lg:py-1 lg:text-[11px] ${
               mode === m.id
                 ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-300'
                 : 'border-white/10 bg-white/[0.02] text-neutral-500 hover:border-white/20 hover:text-neutral-300'
@@ -102,7 +102,7 @@ export default function DropZone({
           onClick={toggleRecording}
           disabled={!speechSupported}
           title={speechSupported ? 'Dictate a voice note' : 'Voice input not supported in this browser'}
-          className={`ml-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-30 ${
+          className={`ml-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-medium transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 lg:py-1 lg:text-[11px] ${
             isRecording
               ? 'border-red-400/50 bg-red-500/15 text-red-300'
               : 'border-white/10 bg-white/[0.02] text-neutral-400 hover:border-white/20 hover:text-neutral-200'
@@ -117,7 +117,7 @@ export default function DropZone({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={`e.g. "The map is not the territory — Korzybski" or a link to a paper on transformer scaling laws, or a note from today's board meeting...`}
-        className="mt-3 min-h-0 w-full flex-1 resize-none rounded-xl border border-white/10 bg-neutral-950/70 p-4 text-sm leading-relaxed text-neutral-100 placeholder:text-neutral-600 outline-none transition focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20"
+        className="mt-3 min-h-0 w-full flex-1 resize-none rounded-xl border border-white/10 bg-neutral-950/70 p-4 text-base leading-relaxed text-neutral-100 placeholder:text-neutral-600 outline-none transition focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20 lg:text-sm"
       />
 
       {linkNotices && linkNotices.length > 0 && (
@@ -137,7 +137,7 @@ export default function DropZone({
         <button
           onClick={onGenerate}
           disabled={!value.trim() || isGenerating}
-          className="group inline-flex shrink-0 items-center gap-2 rounded-xl bg-indigo-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 transition enabled:hover:bg-indigo-400 enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+          className="group inline-flex shrink-0 items-center gap-2 rounded-xl bg-indigo-500 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 transition enabled:hover:bg-indigo-400 enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 lg:py-2.5"
         >
           {isGenerating ? (
             <>

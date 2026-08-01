@@ -5,9 +5,11 @@ thoughts, quotes, case notes, voice notes) into three distinct post drafts —
 Analytical, Philosophical, and Punchy Builder — through an editable approval
 bench with an X/Twitter character counter and copy-to-clipboard.
 
-The UI is a single-screen "Studio" layout: Persona Presets + Drop Zone on the
-left, the three draft cards stacked on the right, sized to fit a normal
-desktop viewport without page scrolling.
+The UI is a single-screen "Studio" layout on desktop: Persona Presets + Drop
+Zone on the left, the three draft cards stacked on the right, sized to fit a
+normal desktop viewport without page scrolling. On phones and tablets it
+reflows into a single touch-friendly column, and it installs as a Progressive
+Web App (Add to Home Screen) with offline app-shell caching.
 
 ## Setup
 
@@ -61,11 +63,34 @@ restored on refresh.
 
 Pasting a URL (or switching to the "URL Link" tab) triggers a best-effort
 client-side fetch (`src/lib/parseUrl.js`) that pulls the page title, meta
-description, and a few paragraphs to ground the drafts in real content. Most
-sites don't allow cross-origin reads from the browser, so this fails for a
-large share of real links — that's expected, not a bug. On failure you'll see
-a clear amber notice under the drop zone, and generation still proceeds using
-the URL as reference-only context.
+description, and a few paragraphs to ground the drafts in real content.
+
+Most sites don't send CORS headers permitting a direct cross-origin read from
+a browser — this hits mobile browsers especially hard, since there's no
+dev-tools workaround. When the direct fetch fails, `parseUrl.js` retries once
+through a public CORS proxy (`api.allorigins.win`) before giving up. Even
+with the proxy this can still fail (proxy rate limits, sites that block known
+proxy IPs, JS-rendered content) — that's expected, not a bug. On failure
+you'll see a clear amber notice under the drop zone, and generation still
+proceeds using the URL as reference-only context. There's no app-owned
+backend, so the public proxy is the ceiling of what's possible from the
+browser alone.
+
+## Mobile & PWA
+
+- **Responsive layout** — the two-column Studio layout collapses to a single
+  stacked column below the `lg` breakpoint (Persona + Drop Zone, then the
+  three draft cards), with larger tap targets on tabs, tag chips, and copy
+  buttons on mobile than on desktop.
+- **Install to home screen** — `public/manifest.json` declares standalone
+  display, theme color, and icon set (`public/icons/`); `index.html` carries
+  the iOS `apple-mobile-web-app-*` meta tags. Add to Home Screen from
+  Safari/Chrome to launch it full-screen, no browser chrome.
+- **Offline app shell** — `public/sw.js` is a small hand-written service
+  worker (registered in `src/main.jsx`) that caches the app shell
+  (HTML/CSS/JS/icons) cache-first and serves it if you're offline. It never
+  caches the Anthropic API or link-fetch/proxy requests — those always hit
+  the network, since a cached AI response would be stale by definition.
 
 ## Output sanitization
 

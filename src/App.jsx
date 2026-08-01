@@ -78,7 +78,7 @@ export default function App() {
       </header>
 
       <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-2 lg:overflow-hidden">
-        <div className="flex min-h-0 flex-col gap-3">
+        <div className="flex min-h-[460px] flex-col gap-3 lg:min-h-0">
           <PersonaPanel
             persona={persona}
             onChange={setPersona}
@@ -96,7 +96,7 @@ export default function App() {
           />
         </div>
 
-        <div className="flex min-h-[420px] flex-col lg:min-h-0">
+        <div className={`flex flex-col lg:min-h-0 ${hasGenerated ? 'min-h-[900px]' : 'min-h-[420px]'}`}>
           {hasGenerated ? (
             <div className="grid min-h-0 flex-1 grid-rows-3 gap-3">
               <DraftCard

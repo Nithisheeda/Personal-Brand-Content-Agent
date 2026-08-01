@@ -64,7 +64,7 @@ export default function DraftCard({ variant, text, onChange }) {
       <textarea
         value={text}
         onChange={(e) => onChange(e.target.value)}
-        className="min-h-0 flex-1 resize-none overflow-y-auto bg-transparent px-4 py-2.5 text-sm leading-relaxed text-neutral-200 outline-none placeholder:text-neutral-600"
+        className="min-h-0 flex-1 resize-none overflow-y-auto bg-transparent px-4 py-2.5 text-base leading-relaxed text-neutral-200 outline-none placeholder:text-neutral-600 lg:text-sm"
       />
 
       <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/5 px-4 py-2.5">
@@ -78,7 +78,7 @@ export default function DraftCard({ variant, text, onChange }) {
 
         <button
           onClick={handleCopy}
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition active:scale-95 lg:py-1.5 ${
             copied
               ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
               : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/20 hover:bg-white/[0.06]'
@@ -97,7 +97,8 @@ export default function DraftCard({ variant, text, onChange }) {
                 <path d="M7 3.5A1.5 1.5 0 018.5 2h3.879a1.5 1.5 0 011.06.44l3.122 3.12A1.5 1.5 0 0117 6.622V12.5a1.5 1.5 0 01-1.5 1.5h-1v-3.379a3 3 0 00-.879-2.121L10.5 5.379A3 3 0 008.379 4.5H7v-1z" />
                 <path d="M4.5 6A1.5 1.5 0 003 7.5v9A1.5 1.5 0 004.5 18h8a1.5 1.5 0 001.5-1.5V9.62a1.5 1.5 0 00-.44-1.06L10.44 5.44A1.5 1.5 0 009.38 5H4.5z" />
               </svg>
-              Copy to Clipboard
+              <span className="hidden sm:inline">Copy to Clipboard</span>
+              <span className="sm:hidden">Copy</span>
             </>
           )}
         </button>

@@ -99,7 +99,7 @@ export default function PersonaPanel({ persona, onChange, open, onToggle }) {
               onChange={(e) => onChange({ ...persona, antiPatterns: e.target.value })}
               rows={3}
               placeholder={`e.g. no jargon, no "In today's world...", no engagement bait`}
-              className="mt-1.5 w-full resize-none rounded-lg border border-white/10 bg-neutral-950/70 p-2.5 text-xs leading-relaxed text-neutral-200 outline-none transition focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20"
+              className="mt-1.5 w-full resize-none rounded-lg border border-white/10 bg-neutral-950/70 p-2.5 text-base leading-relaxed text-neutral-200 outline-none transition focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20 lg:text-xs"
             />
           </div>
         </div>
