@@ -1,54 +1,53 @@
-const ALL_INTERESTS = ['AI/Technology', 'Philosophy', 'Business Case Studies'];
-const ALL_TONES = ['Concise', 'Analytical', 'High Emotional Intelligence'];
+import TagInput from './TagInput.jsx';
 
-function Pill({ active, onClick, children }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-        active
-          ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-300'
-          : 'border-white/10 bg-white/[0.02] text-neutral-500 hover:border-white/20 hover:text-neutral-300'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
+const INTEREST_SUGGESTIONS = [
+  'AI/Technology',
+  'Philosophy',
+  'Business Case Studies',
+  'Startups',
+  'Product Strategy',
+  'Behavioral Economics',
+  'Science Fiction',
+  'History',
+];
 
+const TONE_SUGGESTIONS = [
+  'Concise',
+  'Analytical',
+  'High Emotional Intelligence',
+  'Direct',
+  'Warm',
+  'Contrarian',
+  'Playful',
+  'Understated',
+];
+
+const MENTAL_MODEL_SUGGESTIONS = [
+  'First-principles thinking',
+  'Systems thinking',
+  'Second-order effects',
+  'Inversion',
+  'Occam\'s razor',
+  'Compounding',
+  'Antifragility',
+];
+
+// Compact popover — expands over the drop zone instead of pushing it down,
+// so the studio layout stays scroll-free even with a full persona open.
 export default function PersonaPanel({ persona, onChange, open, onToggle }) {
-  const toggleInterest = (interest) => {
-    const has = persona.interests.includes(interest);
-    onChange({
-      ...persona,
-      interests: has
-        ? persona.interests.filter((i) => i !== interest)
-        : [...persona.interests, interest],
-    });
-  };
-
-  const toggleTone = (tone) => {
-    const has = persona.tones.includes(tone);
-    onChange({
-      ...persona,
-      tones: has ? persona.tones.filter((t) => t !== tone) : [...persona.tones, tone],
-    });
-  };
+  const setTags = (key) => (tags) => onChange({ ...persona, [key]: tags });
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-neutral-900/60 shadow-xl shadow-black/20 backdrop-blur">
+    <div className="relative shrink-0">
       <button
         onClick={onToggle}
-        className="flex w-full items-center justify-between gap-3 px-5 py-4"
+        className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-neutral-900/60 px-4 py-2.5 shadow-lg shadow-black/20 backdrop-blur transition hover:border-white/20"
       >
-        <div className="text-left">
-          <h2 className="text-sm font-semibold tracking-wide text-white">
-            Persona &amp; Interest Context
-          </h2>
-          <p className="mt-0.5 text-xs text-neutral-400">
-            The lens your drafts get generated through.
-          </p>
+        <div className="flex min-w-0 items-center gap-2 text-left">
+          <span className="text-xs font-semibold tracking-wide text-white">Persona Presets</span>
+          <span className="truncate text-[11px] text-neutral-500">
+            {persona.interests.length + persona.tones.length + persona.mentalModels.length} tags active
+          </span>
         </div>
         <svg
           className={`h-4 w-4 shrink-0 text-neutral-500 transition-transform ${open ? 'rotate-180' : ''}`}
@@ -60,48 +59,51 @@ export default function PersonaPanel({ persona, onChange, open, onToggle }) {
       </button>
 
       {open && (
-        <div className="space-y-4 border-t border-white/5 px-5 pb-5 pt-4">
+        <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-[70vh] space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-neutral-900/95 p-4 shadow-2xl shadow-black/40 backdrop-blur">
+          <TagInput
+            label="Core Interests & Topics"
+            description="What you naturally gravitate toward writing about."
+            tags={persona.interests}
+            onChange={setTags('interests')}
+            suggestions={INTEREST_SUGGESTIONS}
+            placeholder="e.g. Distributed systems"
+          />
+
+          <TagInput
+            label="Voice & Tone Drivers"
+            description="How it should sound — not what it's about."
+            tags={persona.tones}
+            onChange={setTags('tones')}
+            suggestions={TONE_SUGGESTIONS}
+            placeholder="e.g. Skeptical"
+          />
+
+          <TagInput
+            label="Mental Models / Beliefs"
+            description="Recurring lenses you view problems through."
+            tags={persona.mentalModels}
+            onChange={setTags('mentalModels')}
+            suggestions={MENTAL_MODEL_SUGGESTIONS}
+            placeholder="e.g. Second-order effects"
+          />
+
           <div>
             <label className="text-[11px] font-medium uppercase tracking-wider text-neutral-500">
-              Voice
+              Anti-Patterns / Negative Rules
             </label>
+            <p className="mt-0.5 text-[11px] text-neutral-600">
+              Things drafts should never do — phrases, clichés, or habits to avoid.
+            </p>
             <textarea
-              value={persona.voiceNote}
-              onChange={(e) => onChange({ ...persona, voiceNote: e.target.value })}
-              rows={2}
+              value={persona.antiPatterns}
+              onChange={(e) => onChange({ ...persona, antiPatterns: e.target.value })}
+              rows={3}
+              placeholder={`e.g. no jargon, no "In today's world...", no engagement bait`}
               className="mt-1.5 w-full resize-none rounded-lg border border-white/10 bg-neutral-950/70 p-2.5 text-xs leading-relaxed text-neutral-200 outline-none transition focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
-
-          <div>
-            <label className="text-[11px] font-medium uppercase tracking-wider text-neutral-500">
-              Tone
-            </label>
-            <div className="mt-1.5 flex flex-wrap gap-2">
-              {ALL_TONES.map((tone) => (
-                <Pill key={tone} active={persona.tones.includes(tone)} onClick={() => toggleTone(tone)}>
-                  {tone}
-                </Pill>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="text-[11px] font-medium uppercase tracking-wider text-neutral-500">
-              Interests
-            </label>
-            <div className="mt-1.5 flex flex-wrap gap-2">
-              {ALL_INTERESTS.map((interest) => (
-                <Pill key={interest} active={persona.interests.includes(interest)} onClick={() => toggleInterest(interest)}>
-                  {interest}
-                </Pill>
-              ))}
-            </div>
-          </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }
-
-export { ALL_INTERESTS, ALL_TONES };

@@ -4,15 +4,23 @@ import { parseInput, summarizeCounts } from '../lib/contentParser.js';
 const MODES = [
   { id: 'auto', label: 'Auto-detect' },
   { id: 'text', label: 'Text' },
-  { id: 'link', label: 'Link' },
-  { id: 'voice', label: 'Voice note' },
+  { id: 'link', label: 'URL Link' },
+  { id: 'voice', label: 'Voice Note' },
 ];
 
 function getSpeechRecognition() {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 }
 
-export default function DropZone({ value, onChange, mode, onModeChange, onGenerate, isGenerating }) {
+export default function DropZone({
+  value,
+  onChange,
+  mode,
+  onModeChange,
+  onGenerate,
+  isGenerating,
+  linkNotices,
+}) {
   const charCount = value.length;
   const [isRecording, setIsRecording] = useState(false);
   const recognitionRef = useRef(null);
@@ -58,14 +66,14 @@ export default function DropZone({ value, onChange, mode, onModeChange, onGenera
   };
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-neutral-900/60 p-5 shadow-xl shadow-black/20 backdrop-blur">
+    <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-white/10 bg-neutral-900/60 p-4 shadow-xl shadow-black/20 backdrop-blur">
       <div className="flex items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-sm font-semibold tracking-wide text-white">
             Knowledge &amp; Topic Drop Zone
           </h2>
-          <p className="mt-0.5 text-xs text-neutral-400">
-            Paste links, raw thoughts, quotes, or case notes — anything worth turning into a post.
+          <p className="mt-0.5 truncate text-xs text-neutral-400">
+            Paste links, raw thoughts, quotes, or case notes.
           </p>
         </div>
         <span className="shrink-0 rounded-full bg-white/5 px-2.5 py-1 text-[11px] tabular-nums text-neutral-400">
@@ -101,7 +109,7 @@ export default function DropZone({ value, onChange, mode, onModeChange, onGenera
           }`}
         >
           <span className={`h-1.5 w-1.5 rounded-full ${isRecording ? 'animate-pulse bg-red-400' : 'bg-neutral-500'}`} />
-          {isRecording ? 'Recording…' : 'Voice note'}
+          {isRecording ? 'Recording…' : 'Mic'}
         </button>
       </div>
 
@@ -109,18 +117,27 @@ export default function DropZone({ value, onChange, mode, onModeChange, onGenera
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={`e.g. "The map is not the territory — Korzybski" or a link to a paper on transformer scaling laws, or a note from today's board meeting...`}
-        rows={8}
-        className="mt-3 w-full resize-y rounded-xl border border-white/10 bg-neutral-950/70 p-4 text-sm leading-relaxed text-neutral-100 placeholder:text-neutral-600 outline-none transition focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20"
+        className="mt-3 min-h-0 w-full flex-1 resize-none rounded-xl border border-white/10 bg-neutral-950/70 p-4 text-sm leading-relaxed text-neutral-100 placeholder:text-neutral-600 outline-none transition focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20"
       />
 
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <p className="text-xs text-neutral-500">
+      {linkNotices && linkNotices.length > 0 && (
+        <div className="mt-2 space-y-1">
+          {linkNotices.map((n) => (
+            <p key={n.url} className="truncate text-[11px] text-amber-400/80" title={`${n.url} — ${n.message}`}>
+              ⚠ Couldn't fetch {n.url} — {n.message}
+            </p>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-3 flex shrink-0 items-center justify-between gap-3">
+        <p className="truncate text-xs text-neutral-500">
           {breakdown ? breakdown : value.trim() ? 'Ready to process.' : 'Drop something in to get started.'}
         </p>
         <button
           onClick={onGenerate}
           disabled={!value.trim() || isGenerating}
-          className="group inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 transition enabled:hover:bg-indigo-400 enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+          className="group inline-flex shrink-0 items-center gap-2 rounded-xl bg-indigo-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 transition enabled:hover:bg-indigo-400 enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
         >
           {isGenerating ? (
             <>

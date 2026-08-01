@@ -7,7 +7,16 @@ export function useLocalStorage(key, defaultValue) {
   const [value, setValue] = useState(() => {
     try {
       const stored = window.localStorage.getItem(key);
-      return stored ? JSON.parse(stored) : defaultValue;
+      if (!stored) return defaultValue;
+      const parsed = JSON.parse(stored);
+      // Shallow-merge plain-object defaults over stored data so new fields
+      // introduced in later versions (e.g. a persona shape upgrade) get a
+      // sane default instead of coming back `undefined`.
+      const isPlainObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
+      if (isPlainObject(defaultValue) && isPlainObject(parsed)) {
+        return { ...defaultValue, ...parsed };
+      }
+      return parsed;
     } catch {
       return defaultValue;
     }

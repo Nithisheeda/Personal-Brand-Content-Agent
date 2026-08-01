@@ -50,25 +50,24 @@ export default function DraftCard({ variant, text, onChange }) {
   };
 
   return (
-    <div className={`flex h-full flex-col rounded-2xl border border-white/10 bg-neutral-900/60 shadow-xl shadow-black/20 ring-1 ${meta.ring}`}>
-      <div className="flex items-start justify-between gap-2 border-b border-white/5 px-4 py-3.5">
-        <div>
+    <div className={`flex h-full min-h-0 flex-col rounded-2xl border border-white/10 bg-neutral-900/60 shadow-xl shadow-black/20 ring-1 ${meta.ring}`}>
+      <div className="flex shrink-0 items-start justify-between gap-2 border-b border-white/5 px-4 py-2.5">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
-            <h3 className={`text-sm font-semibold ${meta.accent}`}>{meta.label}</h3>
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} />
+            <h3 className={`truncate text-sm font-semibold ${meta.accent}`}>{meta.label}</h3>
           </div>
-          <p className="mt-0.5 text-[11px] text-neutral-500">{meta.description}</p>
+          <p className="mt-0.5 truncate text-[11px] text-neutral-500">{meta.description}</p>
         </div>
       </div>
 
       <textarea
         value={text}
         onChange={(e) => onChange(e.target.value)}
-        rows={11}
-        className="flex-1 resize-none bg-transparent px-4 py-3 text-sm leading-relaxed text-neutral-200 outline-none placeholder:text-neutral-600"
+        className="min-h-0 flex-1 resize-none overflow-y-auto bg-transparent px-4 py-2.5 text-sm leading-relaxed text-neutral-200 outline-none placeholder:text-neutral-600"
       />
 
-      <div className="flex items-center justify-between gap-2 border-t border-white/5 px-4 py-3">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/5 px-4 py-2.5">
         <span
           className={`counter text-[11px] tabular-nums ${
             overLimit ? 'font-medium text-red-400' : 'text-neutral-500'

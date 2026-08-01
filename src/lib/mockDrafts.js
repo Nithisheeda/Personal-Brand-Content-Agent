@@ -34,6 +34,21 @@ function titleCaseSnippet(str, max = 60) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+// Best-effort local enforcement of a few common anti-pattern requests. The
+// mock generator can't reason about arbitrary free-text rules the way the
+// live AI can, but it can catch the couple of concrete, checkable ones.
+function applyAntiPatterns(text, antiPatterns) {
+  const rules = (antiPatterns || '').toLowerCase();
+  let out = text;
+  if (rules.includes('hashtag')) {
+    out = out.replace(/\s?#\w+/g, '');
+  }
+  if (rules.includes('emoji')) {
+    out = out.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '');
+  }
+  return out.trim();
+}
+
 export function generateAnalyticalTake(raw, persona) {
   const { idea, supporting } = extractCoreIdea(raw);
   const lines = [];
@@ -59,6 +74,9 @@ export function generateAnalyticalTake(raw, persona) {
   }
   if (persona.interests.includes('Business Case Studies')) {
     lines.push('Worth a case-study writeup.');
+  }
+  if (persona.mentalModels?.length) {
+    lines.push(`Lens: ${persona.mentalModels[0]}.`);
   }
 
   return lines.join('\n');
@@ -118,8 +136,8 @@ export function generatePunchyTake(raw, persona) {
 
 export function generateMockDrafts(raw, persona) {
   return {
-    analytical: generateAnalyticalTake(raw, persona),
-    philosophical: generatePhilosophicalTake(raw, persona),
-    punchy: generatePunchyTake(raw, persona),
+    analytical: applyAntiPatterns(generateAnalyticalTake(raw, persona), persona.antiPatterns),
+    philosophical: applyAntiPatterns(generatePhilosophicalTake(raw, persona), persona.antiPatterns),
+    punchy: applyAntiPatterns(generatePunchyTake(raw, persona), persona.antiPatterns),
   };
 }
