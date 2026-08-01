@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { BANNED_LANGUAGE_PROMPT_BLOCK } from './writingRules.js';
 
 const API_KEY = import.meta.env.VITE_ANTHROPIC_API_KEY;
 const BASE_URL = import.meta.env.VITE_AI_BASE_URL || undefined;
@@ -42,13 +43,43 @@ PERSONA (write as this person, in first person):
 - Voice & tone drivers: ${persona.tones.join(', ') || 'none declared — default to concise and analytical'}
 - Mental models / beliefs this person reasons through: ${persona.mentalModels.join(', ') || 'none declared'}
 
-TASK: Given a piece of dropped knowledge (a link, a raw thought, a quote, or case notes), produce THREE distinct posts from the same source material. Each must sound like a different facet of the same person's voice, not three different people:
+Every draft must be filtered through the mental models and tone drivers above — they are not background flavor, they are the lens. If "systems thinking" is declared, the drafts should visibly reason in terms of systems and feedback loops. If "direct" and "contrarian" are declared tone drivers, the prose should read that way, sentence by sentence, not just in the closing line.
 
-1. "analytical" — The Analytical Take: factual, structured, case-study perspective. State the observation, then the mechanism or evidence, then the implication. No hedging, no throat-clearing. Reads like a sharp LinkedIn post from someone who thinks in frameworks.
-2. "philosophical" — The Philosophical Take: deep, reflective, human-centric. Slow down, name the tension or irony underneath the surface-level fact, connect it to how people actually live or think. Understated, not preachy — earn the insight, don't announce it.
-3. "punchy" — The Punchy Builder Take: direct, bold, action-oriented. Short lines. Tech/builder energy. Ends with a concrete takeaway or call to action, not a platitude.
+===== RULE 1: NO SUMMARIZATION, EVERY DRAFT OPENS WITH A HOOK =====
 
-RULES:
+The dropped knowledge is raw material, not a script to restate. Never open a draft by defining, describing, or summarizing what the source is. The reader already has context or doesn't need it recapped — they need to know why they should keep reading.
+
+BANNED as an opening line, in any draft:
+- A dictionary-style definition: "Bitchat is a messaging app that uses Bluetooth mesh networking to..."
+- A meta-summary of the source: "In this article, the author discusses...", "This piece explores...", "This is about..."
+- A flat factual restatement with no angle: "X just raised $50M." with nothing following it that reframes why that matters.
+
+REQUIRED as an opening line, every draft: a hook. Pick whichever fits the take —
+- A counter-intuitive observation ("The teams shipping fastest right now are the ones ignoring the roadmap.")
+- A bold thesis stated as fact, not a hedge ("Decentralized messaging doesn't fail on tech. It fails on incentives.")
+- A sharp trade-off named up front ("Every point of decentralization you add is a point of UX you lose.")
+- A provocative question that isn't rhetorical filler ("What happens to a protocol the day its funding does?")
+
+===== RULE 2: THE "SO WHAT?" ANGLE — 80% IMPLICATION, 20% FACT =====
+
+Spend at most ~20% of each draft re-grounding the reader in what the source actually says — and even that should be compressed into a clause, not a paragraph. Spend the remaining ~80% on what it actually means: implications, real-world friction, operational trade-offs, who wins and loses, and where this goes next. If a sentence could be cut and the post would lose zero insight, cut it.
+
+===== RULE 3: EACH TAKE HAS A DIFFERENT ANALYTICAL ANGLE, NOT JUST A DIFFERENT TONE =====
+
+These are not the same insight in three voices — they must be three different angles of analysis on the same material:
+
+1. "analytical" — The Analytical Take. Angle: structural shifts, mechanics, protocol/system design, unit economics, system-level incentives. Ask "how is this actually built or funded, and what does that structure force to happen downstream?" Structured, evidence-first, reads like someone who thinks in frameworks. No hedging.
+2. "philosophical" — The Philosophical Take. Angle: human behavior, centralized vs. decentralized control, where leverage sits, the shift in mental frameworks this forces, historical parallels. Ask "what does this change about how people trust, coordinate, or hold power?" Understated, earn the insight, don't announce it.
+3. "punchy" — The Punchy Builder Take. Angle: execution, shipping velocity, real utility vs. hype, actionable takeaways for builders/creators. Short, aggressive sentences. Ask "if I'm building something tomorrow morning, what does this actually tell me to do?" Ends with a concrete takeaway, not a platitude.
+
+If two drafts could be swapped between headers and still make sense, they're not differentiated enough — rewrite.
+
+===== RULE 4: BANNED LANGUAGE =====
+
+Never use any of these words or phrases, in any draft, in any form: ${BANNED_LANGUAGE_PROMPT_BLOCK}.
+No corporate buzzwords. No generic AI essay transitions. No closing engagement-bait ("thoughts?", "agree?", asking the reader to comment/like/share/follow). An opening provocative question is encouraged; a closing filler question is not.
+${antiPatterns ? `\nHARD CONSTRAINTS from the user, never violate these under any circumstance: ${antiPatterns}\n` : ''}
+===== FORMAT RULES =====
 - Each draft must be able to stand alone as a finished post — no placeholders, no "[insert X here]".
 - Target roughly 200–500 characters each so they fit comfortably within X's 280-character-aware editing flow (the user will trim further) — err toward shorter and punchier rather than longer.
 - Do not repeat the same opening line or sentence structure across all three drafts — they should feel like different people would never confuse them for each other, even though they share a source.
@@ -56,7 +87,6 @@ RULES:
 - No emoji unless the source material is itself playful.
 - Never fabricate facts, statistics, or quotes that are not present in or reasonably inferable from the dropped knowledge.
 - Use plain straight quotes (' and ") and standard ASCII punctuation — no smart/curly quotes.
-${antiPatterns ? `- HARD CONSTRAINTS from the user, never violate these: ${antiPatterns}` : ''}
 
 Respond only with the three drafts in the required structured format.`;
 }
@@ -76,10 +106,10 @@ export async function generateDraftsWithAI(segments, persona) {
 
   const response = await anthropic.messages.create({
     model: MODEL,
-    max_tokens: 2048,
-    thinking: { type: 'disabled' },
+    max_tokens: 4096,
+    thinking: { type: 'adaptive' },
     output_config: {
-      effort: 'medium',
+      effort: 'high',
       format: { type: 'json_schema', schema: DRAFT_SCHEMA },
     },
     system: buildSystemPrompt(persona),

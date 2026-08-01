@@ -92,6 +92,37 @@ browser alone.
   caches the Anthropic API or link-fetch/proxy requests — those always hit
   the network, since a cached AI response would be stale by definition.
 
+## Writing quality rules
+
+The system prompt (`src/lib/aiClient.js`) and the mock fallback
+(`src/lib/mockDrafts.js`) both follow the same house rules, so quality
+doesn't fall off a cliff when there's no API key:
+
+- **No summarization opens.** Drafts are banned from opening with a
+  dictionary-style definition ("X is a Y that...") or a meta-summary ("In
+  this article, the author discusses..."). Every draft must open with a
+  hook — a counter-intuitive observation, a bold thesis, a sharp trade-off,
+  or a genuine (non-rhetorical) question.
+- **"So what?" over summary.** At most ~20% of a draft re-grounds the
+  reader in the source fact; the rest is implication, friction, trade-offs,
+  and trajectory. Everything is filtered through the active Mental Models
+  and Voice & Tone Drivers from the Persona panel, not just the topic tags.
+- **Three angles, not three tones.** Analytical = structure/mechanics/unit
+  economics/incentives. Philosophical = human behavior, centralized vs.
+  decentralized control, leverage, historical parallels. Punchy Builder =
+  execution, shipping velocity, utility vs. hype, builder takeaways.
+- **Banned language** (`src/lib/writingRules.js`) — a shared list of AI
+  transitions/corporate buzzwords ("furthermore," "delve," "game-changer,"
+  "unlock," ...) and closing engagement bait ("thoughts?", "agree?", "drop a
+  comment") is both baked into the system prompt *and* stripped by a regex
+  safety net (`stripBannedLanguage`) applied to every draft — AI or mock —
+  as the last step in `generateDrafts.js`, on top of whatever the user adds
+  in their own Anti-Patterns box.
+
+The live AI path also runs with adaptive thinking at `effort: "high"`
+(up from a fast, thinking-disabled pass) — worth the extra latency for the
+analytical depth this is meant to produce.
+
 ## Output sanitization
 
 Generated text is run through `src/lib/sanitize.js` before it reaches the UI,

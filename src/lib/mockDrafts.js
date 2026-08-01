@@ -3,15 +3,35 @@
 // fails — extracts a core idea from the dropped knowledge and re-composes it
 // through three distinct voice templates, shaped by the persona context.
 // No network calls, so the app still works end-to-end without a key.
+//
+// This is a regex/template engine, not a language model — it can't reason
+// about the source the way the live AI can. It still applies the same
+// house rules directionally: skip meta/definitional openers in favor of a
+// hook-style line and keep each take's own analytical angle, so a fallback
+// draft doesn't read like the exact "Wikipedia summary" pattern the live
+// prompt explicitly forbids. (Banned-language stripping is applied once,
+// uniformly for both the AI and mock paths, by generateDrafts.js.)
 
 const URL_RE = /https?:\/\/\S+/gi;
+
+// Sentences that are pure meta-commentary about the source ("in this
+// article...") or the source restating a source ("this piece explores...")
+// carry zero information — never worth leading a draft with.
+const FILLER_OPENER_RE =
+  /^(in this (article|post|piece|video)|this (article|post|piece|video) (discusses|explores|explains|covers))/i;
+
+// "X is a Y that/which does Z" — the canonical dictionary-style definition
+// opener. Captures the subject and predicate so it can be reframed as a
+// hook instead of echoed verbatim.
+const DEFINITIONAL_RE = /^(.{2,60}?)\s+(?:is|are|was|were)\s+((?:a|an|the)\s+.{3,120}?)\.?$/i;
 
 function extractCoreIdea(raw) {
   const withoutUrls = raw.replace(URL_RE, '').trim();
   const sentences = withoutUrls
     .split(/(?<=[.!?])\s+|\n+/)
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((s) => !FILLER_OPENER_RE.test(s));
 
   const idea = sentences[0] || withoutUrls || raw.trim();
   const supporting = sentences.slice(1, 3);
@@ -29,9 +49,25 @@ function truncate(str, max) {
   return str.slice(0, max - 1).trimEnd() + '…';
 }
 
-function titleCaseSnippet(str, max = 60) {
-  const s = truncate(str, max);
-  return s.charAt(0).toUpperCase() + s.slice(1);
+// If the idea is a flat definition ("Bitchat is a messaging app that..."),
+// reframe it as a hook per the take's analytical angle instead of echoing
+// the definition — that exact pattern is banned as an opener. Non-
+// definitional ideas (already a thesis, a stat, a quote) pass through
+// untouched, since the user's own phrasing is usually already the hook.
+function hookifyForTake(idea, take) {
+  const match = idea.match(DEFINITIONAL_RE);
+  if (!match) return truncate(idea, 150);
+
+  const subject = match[1].trim();
+  const predicate = truncate(match[2].trim().replace(/\.$/, ''), 70).toLowerCase();
+
+  if (take === 'analytical') {
+    return `${subject} being ${predicate} is the least interesting fact here — the structure underneath it is what forces the outcome.`;
+  }
+  if (take === 'philosophical') {
+    return `Calling ${subject} "${predicate}" misses the point. What it's really changing is how people trust and coordinate.`;
+  }
+  return `Forget that ${subject} is ${predicate}. The only question that matters: can you ship with it today.`;
 }
 
 // Best-effort local enforcement of a few common anti-pattern requests. The
@@ -52,31 +88,26 @@ function applyAntiPatterns(text, antiPatterns) {
 export function generateAnalyticalTake(raw, persona) {
   const { idea, supporting } = extractCoreIdea(raw);
   const lines = [];
-  lines.push(`Observation: ${titleCaseSnippet(idea, 140)}`);
+  lines.push(hookifyForTake(idea, 'analytical'));
 
   if (supporting.length) {
     lines.push('');
-    lines.push('Why it matters:');
+    lines.push('The mechanics that actually drive this:');
     supporting.slice(0, 2).forEach((s) => lines.push(`→ ${truncate(s, 100)}`));
   } else {
     lines.push('');
-    lines.push('→ The pattern holds up under scrutiny — not a one-off.');
-    lines.push('→ Second-order effect: it compounds faster than expected.');
+    lines.push('→ The incentive structure holds up under scrutiny — not a one-off.');
+    lines.push('→ Second-order effect: it compounds faster than the headline suggests.');
   }
 
   lines.push('');
-  lines.push(
-    `Framework: isolate the variable, test the assumption, ship the finding.`
-  );
+  lines.push('The unit economics decide who this actually works for.');
 
-  if (persona.interests.includes('AI/Technology')) {
-    lines.push('Relevant to how we evaluate AI/tech bets right now.');
-  }
   if (persona.interests.includes('Business Case Studies')) {
-    lines.push('Worth a case-study writeup.');
+    lines.push('Worth tracking as a case study, not a headline.');
   }
   if (persona.mentalModels?.length) {
-    lines.push(`Lens: ${persona.mentalModels[0]}.`);
+    lines.push(`Running this through ${persona.mentalModels[0].toLowerCase()}.`);
   }
 
   return lines.join('\n');
@@ -86,11 +117,9 @@ export function generatePhilosophicalTake(raw, persona) {
   const { idea, supporting } = extractCoreIdea(raw);
   const lines = [];
 
-  lines.push(`${titleCaseSnippet(idea, 120)}`);
+  lines.push(hookifyForTake(idea, 'philosophical'));
   lines.push('');
-  lines.push(
-    `There's a quieter truth underneath this: we optimize for what's measurable, and lose sight of what's meaningful.`
-  );
+  lines.push('The interesting question isn\'t whether it works — it\'s what it does to who holds the leverage.');
 
   if (supporting.length) {
     lines.push('');
@@ -98,13 +127,11 @@ export function generatePhilosophicalTake(raw, persona) {
   }
 
   lines.push('');
-  lines.push(
-    `Maybe the real work isn't doing more — it's noticing what's already true.`
-  );
+  lines.push('Every shift like this rewrites who has to trust whom, and that part never makes the headline.');
 
   if (persona.interests.includes('Philosophy')) {
     lines.push('');
-    lines.push('A small reframe. Sit with it.');
+    lines.push('Sit with that before the next hot take.');
   }
 
   return lines.join('\n');
@@ -114,21 +141,21 @@ export function generatePunchyTake(raw, persona) {
   const { idea, supporting } = extractCoreIdea(raw);
   const lines = [];
 
-  lines.push(`${titleCaseSnippet(idea, 90)}`);
+  lines.push(hookifyForTake(idea, 'punchy'));
   lines.push('');
-  lines.push('Here\'s the move:');
+  lines.push('What this means if you\'re building:');
 
   const points = supporting.length
-    ? supporting.slice(0, 3)
-    : ['Ship the smallest version today.', 'Get real feedback, not assumptions.', 'Iterate in public.'];
+    ? supporting.slice(0, 3).map((s) => truncate(s, 80))
+    : ['Utility beats hype every time reality shows up.', 'Ship the smallest working version today.', 'Get real usage data, not opinions.'];
 
-  points.forEach((p) => lines.push(`⚡ ${truncate(p, 80)}`));
+  points.forEach((p) => lines.push(`⚡ ${p}`));
 
   lines.push('');
-  lines.push('Stop overthinking it. Build.');
+  lines.push('Stop debating it. Ship something and let the market argue back.');
 
   if (persona.interests.includes('AI/Technology')) {
-    lines.push('#BuildInPublic #AI');
+    lines.push('#BuildInPublic');
   }
 
   return lines.join('\n');

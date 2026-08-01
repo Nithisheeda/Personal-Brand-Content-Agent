@@ -3,6 +3,20 @@ import { generateMockDrafts } from './mockDrafts.js';
 import { generateDraftsWithAI, isAiConfigured } from './aiClient.js';
 import { parseUrl } from './parseUrl.js';
 import { sanitizeDrafts } from './sanitize.js';
+import { stripBannedLanguage } from './writingRules.js';
+
+// Sanitizes Unicode/quotes, then runs the banned-language safety net over
+// every draft — a regex backstop for buzzwords/AI-transitions/engagement
+// bait on top of the system prompt's own instructions, so a model slip-up
+// doesn't reach the UI. Applied identically to the AI and mock paths.
+function finalizeDrafts(drafts) {
+  const clean = sanitizeDrafts(drafts);
+  const final = {};
+  for (const key of Object.keys(clean)) {
+    final[key] = stripBannedLanguage(clean[key]);
+  }
+  return final;
+}
 
 function hostnameOf(url) {
   try {
@@ -64,7 +78,7 @@ export async function generateDrafts(raw, persona, inputMode = 'auto') {
 
   if (!isAiConfigured()) {
     return {
-      drafts: sanitizeDrafts(generateMockDrafts(mockRaw, persona)),
+      drafts: finalizeDrafts(generateMockDrafts(mockRaw, persona)),
       source: 'mock',
       linkNotices: notices,
     };
@@ -72,11 +86,11 @@ export async function generateDrafts(raw, persona, inputMode = 'auto') {
 
   try {
     const drafts = await generateDraftsWithAI(aiSegments, persona);
-    return { drafts: sanitizeDrafts(drafts), source: 'ai', linkNotices: notices };
+    return { drafts: finalizeDrafts(drafts), source: 'ai', linkNotices: notices };
   } catch (err) {
     console.warn('Live AI generation failed, falling back to mock templates:', err);
     return {
-      drafts: sanitizeDrafts(generateMockDrafts(mockRaw, persona)),
+      drafts: finalizeDrafts(generateMockDrafts(mockRaw, persona)),
       source: 'mock',
       error: err instanceof Error ? err.message : String(err),
       linkNotices: notices,
