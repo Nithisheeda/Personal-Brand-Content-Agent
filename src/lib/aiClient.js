@@ -1,22 +1,60 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { BANNED_LANGUAGE_PROMPT_BLOCK } from './writingRules.js';
 
-const API_KEY = import.meta.env.VITE_ANTHROPIC_API_KEY;
+const ENV_API_KEY = import.meta.env.VITE_ANTHROPIC_API_KEY;
 const BASE_URL = import.meta.env.VITE_AI_BASE_URL || undefined;
 const MODEL = import.meta.env.VITE_AI_MODEL || 'claude-opus-5';
 
+const STORAGE_KEY = 'engine1.apiKey';
+
+// A key entered in the Settings modal always wins over the build-time env
+// var — it's the user's own key, isolated to their browser via
+// localStorage, never sent anywhere but directly to the Anthropic API.
+export function getStoredApiKey() {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredApiKey(key) {
+  try {
+    const trimmed = (key || '').trim();
+    if (trimmed) window.localStorage.setItem(STORAGE_KEY, trimmed);
+    else window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage unavailable (private browsing, quota) — fail silently, the
+    // key just won't persist across reloads for this session.
+  }
+}
+
+export function hasEnvApiKey() {
+  return Boolean(ENV_API_KEY);
+}
+
+function getEffectiveApiKey() {
+  return getStoredApiKey() || ENV_API_KEY || '';
+}
+
 export function isAiConfigured() {
-  return Boolean(API_KEY);
+  return Boolean(getEffectiveApiKey());
 }
 
 let client = null;
+let clientKey = null;
 function getClient() {
-  if (!client) {
+  const key = getEffectiveApiKey();
+  // Re-create the client whenever the effective key changes (e.g. the user
+  // just saved a new one in Settings) rather than caching it for the life
+  // of the page.
+  if (!client || clientKey !== key) {
     client = new Anthropic({
-      apiKey: API_KEY,
+      apiKey: key,
       baseURL: BASE_URL,
       dangerouslyAllowBrowser: true,
     });
+    clientKey = key;
   }
   return client;
 }

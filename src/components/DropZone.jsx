@@ -29,6 +29,15 @@ export default function DropZone({
   const { counts } = useMemo(() => parseInput(value, mode), [value, mode]);
   const breakdown = summarizeCounts(counts);
 
+  // Notices are keyed by URL and dismissible individually; a fresh set of
+  // notices (new generation run) clears any previous dismissals.
+  const [dismissedUrls, setDismissedUrls] = useState(() => new Set());
+  useEffect(() => {
+    setDismissedUrls(new Set());
+  }, [linkNotices]);
+  const visibleNotices = (linkNotices || []).filter((n) => !dismissedUrls.has(n.url));
+  const dismissNotice = (url) => setDismissedUrls((prev) => new Set(prev).add(url));
+
   useEffect(() => {
     return () => recognitionRef.current?.stop();
   }, []);
@@ -120,12 +129,36 @@ export default function DropZone({
         className="mt-3 min-h-0 w-full flex-1 resize-none rounded-xl border border-white/10 bg-neutral-950/70 p-4 text-base leading-relaxed text-neutral-100 placeholder:text-neutral-600 outline-none transition focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20 lg:text-sm"
       />
 
-      {linkNotices && linkNotices.length > 0 && (
-        <div className="mt-2 space-y-1">
-          {linkNotices.map((n) => (
-            <p key={n.url} className="truncate text-[11px] text-amber-400/80" title={`${n.url} — ${n.message}`}>
-              ⚠ Couldn't fetch {n.url} — {n.message}
-            </p>
+      {visibleNotices.length > 0 && (
+        <div className="mt-2 flex flex-col gap-1.5">
+          {visibleNotices.map((n) => (
+            <div
+              key={n.url}
+              className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2"
+              title={`${n.url} — ${n.message}`}
+            >
+              <svg className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" viewBox="0 0 20 20" fill="currentColor">
+                <path
+                  fillRule="evenodd"
+                  d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 6a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 6zm0 8a1 1 0 100-2 1 1 0 000 2z"
+                  clipRule="evenodd"
+                />
+              </svg>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-medium leading-snug text-amber-300">
+                  URL content restricted — draft generated from provided text snippet.
+                </p>
+                <p className="mt-0.5 truncate text-[10px] text-amber-400/70">{n.url}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => dismissNotice(n.url)}
+                aria-label="Dismiss notice"
+                className="-m-1 shrink-0 rounded-full p-1 leading-none text-amber-400/70 transition hover:text-amber-200"
+              >
+                ×
+              </button>
+            </div>
           ))}
         </div>
       )}

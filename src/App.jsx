@@ -2,8 +2,11 @@ import { useState } from 'react';
 import DropZone from './components/DropZone.jsx';
 import PersonaPanel from './components/PersonaPanel.jsx';
 import DraftCard from './components/DraftCard.jsx';
+import SettingsModal from './components/SettingsModal.jsx';
+import ToastStack from './components/ToastStack.jsx';
 import { generateDrafts } from './lib/generateDrafts.js';
 import { useLocalStorage } from './hooks/useLocalStorage.js';
+import { useToast } from './hooks/useToast.js';
 
 const DEFAULT_PERSONA = {
   interests: ['AI/Technology', 'Philosophy', 'Business Case Studies'],
@@ -24,6 +27,8 @@ export default function App() {
   const [hasGenerated, setHasGenerated] = useState(false);
   const [genStatus, setGenStatus] = useState(null); // { source: 'ai' | 'mock', error?: string }
   const [linkNotices, setLinkNotices] = useState([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const { toasts, showToast } = useToast();
 
   const handleGenerate = async () => {
     if (!input.trim()) return;
@@ -63,18 +68,35 @@ export default function App() {
             Personal Brand Content Agent
           </h1>
         </div>
-        {hasGenerated && genStatus && (
-          <span
-            className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-              genStatus.source === 'ai'
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-            }`}
-            title={genStatus.error || undefined}
+        <div className="flex shrink-0 items-center gap-2">
+          {hasGenerated && genStatus && (
+            <span
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                genStatus.source === 'ai'
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                  : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+              }`}
+              title={genStatus.error || undefined}
+            >
+              {genStatus.source === 'ai' ? 'Live AI drafts' : 'Mock templates'}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Open settings"
+            title="Settings — API key"
+            className="-m-1.5 rounded-lg p-1.5 text-neutral-500 transition hover:text-white active:scale-95"
           >
-            {genStatus.source === 'ai' ? 'Live AI drafts' : 'Mock templates (no API key)'}
-          </span>
-        )}
+            <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+              <path
+                fillRule="evenodd"
+                d="M8.34 1.804A1 1 0 019.32 1h1.36a1 1 0 01.98.804l.295 1.473c.497.144.971.342 1.416.587l1.25-.834a1 1 0 011.229.15l.962.962a1 1 0 01.15 1.229l-.834 1.25c.245.445.443.919.587 1.416l1.473.294a1 1 0 01.804.98v1.361a1 1 0 01-.804.98l-1.473.295a6.95 6.95 0 01-.587 1.416l.834 1.25a1 1 0 01-.15 1.229l-.962.962a1 1 0 01-1.229.15l-1.25-.834a6.953 6.953 0 01-1.416.587l-.294 1.473a1 1 0 01-.98.804H9.32a1 1 0 01-.98-.804l-.295-1.473a6.957 6.957 0 01-1.416-.587l-1.25.834a1 1 0 01-1.229-.15l-.962-.962a1 1 0 01-.15-1.229l.834-1.25a6.957 6.957 0 01-.587-1.416l-1.473-.294A1 1 0 011 10.68V9.32a1 1 0 01.804-.98l1.473-.295c.144-.497.342-.971.587-1.416l-.834-1.25a1 1 0 01.15-1.229l.962-.962A1 1 0 015.35 3.04l1.25.834a6.957 6.957 0 011.416-.587l.294-1.473zM13 10a3 3 0 11-6 0 3 3 0 016 0z"
+                clipRule="evenodd"
+              />
+            </svg>
+          </button>
+        </div>
       </header>
 
       <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-2 lg:overflow-hidden">
@@ -103,16 +125,19 @@ export default function App() {
                 variant="analytical"
                 text={drafts.analytical}
                 onChange={(v) => updateDraft('analytical', v)}
+                onToast={showToast}
               />
               <DraftCard
                 variant="philosophical"
                 text={drafts.philosophical}
                 onChange={(v) => updateDraft('philosophical', v)}
+                onToast={showToast}
               />
               <DraftCard
                 variant="punchy"
                 text={drafts.punchy}
                 onChange={(v) => updateDraft('punchy', v)}
+                onToast={showToast}
               />
             </div>
           ) : (
@@ -136,6 +161,13 @@ export default function App() {
           Persona &amp; drafts stay in your browser — nothing is stored on a server.
         </p>
       </footer>
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onSaved={(message) => showToast(message)}
+      />
+      <ToastStack toasts={toasts} />
     </div>
   );
 }

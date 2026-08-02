@@ -26,7 +26,9 @@ const STYLE_META = {
   },
 };
 
-export default function DraftCard({ variant, text, onChange }) {
+const shareSupported = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+export default function DraftCard({ variant, text, onChange, onToast }) {
   const meta = STYLE_META[variant];
   const [copied, setCopied] = useState(false);
 
@@ -46,7 +48,21 @@ export default function DraftCard({ variant, text, onChange }) {
       document.body.removeChild(el);
     }
     setCopied(true);
+    onToast?.('Draft copied to clipboard');
     setTimeout(() => setCopied(false), 1600);
+  };
+
+  const handleShare = async () => {
+    try {
+      await navigator.share({ text });
+    } catch (err) {
+      // AbortError just means the user closed the native share sheet —
+      // not a failure worth reporting.
+      if (err?.name !== 'AbortError') {
+        onToast?.('Share unavailable — copied instead');
+        await handleCopy();
+      }
+    }
   };
 
   return (
@@ -76,32 +92,46 @@ export default function DraftCard({ variant, text, onChange }) {
           {charCount} / {X_LIMIT}
         </span>
 
-        <button
-          onClick={handleCopy}
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition active:scale-95 lg:py-1.5 ${
-            copied
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-              : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/20 hover:bg-white/[0.06]'
-          }`}
-        >
-          {copied ? (
-            <>
+        <div className="flex items-center gap-2">
+          {shareSupported && (
+            <button
+              onClick={handleShare}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-neutral-300 transition hover:border-white/20 hover:bg-white/[0.06] active:scale-95 lg:py-1.5"
+            >
               <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-                <path fillRule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clipRule="evenodd" />
+                <path d="M13 4.5a2.5 2.5 0 11.702 1.737L6.97 9.604a2.518 2.518 0 010 .792l6.733 3.367a2.5 2.5 0 11-.671 1.341l-6.733-3.367a2.5 2.5 0 110-3.474l6.733-3.367A2.5 2.5 0 0113 4.5z" />
               </svg>
-              Copied
-            </>
-          ) : (
-            <>
-              <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-                <path d="M7 3.5A1.5 1.5 0 018.5 2h3.879a1.5 1.5 0 011.06.44l3.122 3.12A1.5 1.5 0 0117 6.622V12.5a1.5 1.5 0 01-1.5 1.5h-1v-3.379a3 3 0 00-.879-2.121L10.5 5.379A3 3 0 008.379 4.5H7v-1z" />
-                <path d="M4.5 6A1.5 1.5 0 003 7.5v9A1.5 1.5 0 004.5 18h8a1.5 1.5 0 001.5-1.5V9.62a1.5 1.5 0 00-.44-1.06L10.44 5.44A1.5 1.5 0 009.38 5H4.5z" />
-              </svg>
-              <span className="hidden sm:inline">Copy to Clipboard</span>
-              <span className="sm:hidden">Copy</span>
-            </>
+              <span className="hidden sm:inline">Share</span>
+            </button>
           )}
-        </button>
+
+          <button
+            onClick={handleCopy}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition active:scale-95 lg:py-1.5 ${
+              copied
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:border-white/20 hover:bg-white/[0.06]'
+            }`}
+          >
+            {copied ? (
+              <>
+                <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clipRule="evenodd" />
+                </svg>
+                Copied
+              </>
+            ) : (
+              <>
+                <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+                  <path d="M7 3.5A1.5 1.5 0 018.5 2h3.879a1.5 1.5 0 011.06.44l3.122 3.12A1.5 1.5 0 0117 6.622V12.5a1.5 1.5 0 01-1.5 1.5h-1v-3.379a3 3 0 00-.879-2.121L10.5 5.379A3 3 0 008.379 4.5H7v-1z" />
+                  <path d="M4.5 6A1.5 1.5 0 003 7.5v9A1.5 1.5 0 004.5 18h8a1.5 1.5 0 001.5-1.5V9.62a1.5 1.5 0 00-.44-1.06L10.44 5.44A1.5 1.5 0 009.38 5H4.5z" />
+                </svg>
+                <span className="hidden sm:inline">Copy Draft</span>
+                <span className="sm:hidden">Copy</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );

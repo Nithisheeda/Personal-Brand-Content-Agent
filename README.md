@@ -22,27 +22,39 @@ npm run dev
 ## Live AI generation (optional)
 
 By default the app runs entirely on local mock templates — no network calls,
-no API key required. To generate real drafts via Claude, set an API key:
+no API key required. There are two ways to enable real drafts via Claude,
+checked in this order:
+
+1. **Settings modal (recommended)** — click the gear icon in the header,
+   paste your key (`sk-ant-...`), Save. It's written straight to this
+   browser's `localStorage` (`src/lib/aiClient.js`) and read fresh on every
+   generation — nothing else in the app touches it, and it's isolated per
+   browser/device, not shared via the build.
+2. **Build-time env var (fallback)** — set `VITE_ANTHROPIC_API_KEY` in
+   `.env`, used only when no key is saved in Settings:
 
 ```bash
 # .env
 VITE_ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-Optional overrides:
+Optional overrides (env-only, apply regardless of which key source is
+active):
 
 - `VITE_AI_MODEL` — defaults to `claude-opus-5`.
 - `VITE_AI_BASE_URL` — point at an Anthropic-API-compatible endpoint (e.g. a
   self-hosted proxy) instead of `https://api.anthropic.com`.
 
-If the key is missing, or a live request fails for any reason (network,
+If neither key is present, or a live request fails for any reason (network,
 refusal, rate limit), the app falls back to the mock generator automatically
 and flags the result as "Mock templates" in the UI.
 
 **Note:** the API key is used client-side (`dangerouslyAllowBrowser: true`)
-since this is a personal, single-user tool with no backend. Don't deploy this
-build publicly with a real key embedded — anyone who can load the page can
-read it from the bundle's environment.
+since this is a personal, single-user tool with no backend — whichever key
+is active is sent directly from the browser to `api.anthropic.com` and
+nowhere else. Don't deploy this build publicly with a real key embedded in
+`.env`; a key entered via Settings stays local to that browser's
+`localStorage` and is never bundled.
 
 ## Persona & Interest Context
 
@@ -69,10 +81,12 @@ Most sites don't send CORS headers permitting a direct cross-origin read from
 a browser — this hits mobile browsers especially hard, since there's no
 dev-tools workaround. When the direct fetch fails, `parseUrl.js` retries once
 through a public CORS proxy (`api.allorigins.win`) before giving up. Even
-with the proxy this can still fail (proxy rate limits, sites that block known
-proxy IPs, JS-rendered content) — that's expected, not a bug. On failure
-you'll see a clear amber notice under the drop zone, and generation still
-proceeds using the URL as reference-only context. There's no app-owned
+with the proxy this can still fail — X/Twitter, paywalled sites, proxy rate
+limits, sites that block known proxy IPs, JS-rendered content — that's
+expected, not a bug. On failure you'll see a dismissible amber alert badge
+under the drop zone ("URL content restricted — draft generated from
+provided text snippet."), and generation still proceeds using the URL as
+reference-only context — it never blocks the run. There's no app-owned
 backend, so the public proxy is the ceiling of what's possible from the
 browser alone.
 
@@ -122,6 +136,20 @@ doesn't fall off a cliff when there's no API key:
 The live AI path also runs with adaptive thinking at `effort: "high"`
 (up from a fast, thinking-disabled pass) — worth the extra latency for the
 analytical depth this is meant to produce.
+
+## Mobile output actions
+
+Every draft card has two actions, sized as full touch targets on mobile:
+
+- **Copy Draft** — `navigator.clipboard.writeText`, with a `document.execCommand('copy')`
+  fallback for browsers/contexts without Clipboard API permission. Confirms
+  with an inline "Copied" state on the button *and* a toast
+  (`src/hooks/useToast.js` + `src/components/ToastStack.jsx`).
+- **Share** — only rendered when `navigator.share` exists (mobile Safari/
+  Chrome; absent on most desktop browsers, so the button disappears there
+  rather than doing nothing). Opens the native share sheet with the draft
+  text; if the user cancels, nothing happens; if the call itself fails, it
+  falls back to Copy and toasts "Share unavailable — copied instead."
 
 ## Output sanitization
 
