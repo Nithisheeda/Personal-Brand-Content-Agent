@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { saveCustomStyle } from '../lib/outputStyles.js';
+import { analyzeWritingStyle } from '../lib/generateDrafts.js';
+
+const MIN_SAMPLES = 3;
 
 // Small modal for saving a custom output-style/persona preset — a name
 // plus a style directive that gets injected into the live system prompt
@@ -11,6 +14,10 @@ export default function PresetCreator({ open, onClose, onCreated }) {
   const [instruction, setInstruction] = useState('');
   const [maxChars, setMaxChars] = useState('');
   const [error, setError] = useState('');
+  const [analyzerOpen, setAnalyzerOpen] = useState(false);
+  const [samplesText, setSamplesText] = useState('');
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisNote, setAnalysisNote] = useState('');
 
   if (!open) return null;
 
@@ -20,6 +27,10 @@ export default function PresetCreator({ open, onClose, onCreated }) {
     setInstruction('');
     setMaxChars('');
     setError('');
+    setAnalyzerOpen(false);
+    setSamplesText('');
+    setAnalyzing(false);
+    setAnalysisNote('');
   };
 
   const handleClose = () => {
@@ -47,6 +58,34 @@ export default function PresetCreator({ open, onClose, onCreated }) {
       onCreated?.(entry);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleAnalyze = async () => {
+    const samples = samplesText
+      .split(/\n\s*\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (samples.length < MIN_SAMPLES) {
+      setAnalysisNote(`Paste at least ${MIN_SAMPLES} sample posts, separated by a blank line between each.`);
+      return;
+    }
+
+    setAnalyzing(true);
+    setAnalysisNote('');
+    try {
+      const { directive, source, error: analyzeErr } = await analyzeWritingStyle(samples);
+      setInstruction((prev) => (prev.trim() ? `${prev.trim()}\n\n${directive}` : directive));
+      setAnalysisNote(
+        source === 'ai'
+          ? 'Voice analysis added to the style directive below — review and edit as needed.'
+          : `Voice analysis added (local heuristic${analyzeErr ? ' — AI unavailable' : ''}) — review and edit as needed.`
+      );
+    } catch (err) {
+      setAnalysisNote(err instanceof Error ? err.message : 'Analysis failed.');
+    } finally {
+      setAnalyzing(false);
     }
   };
 
@@ -96,6 +135,51 @@ export default function PresetCreator({ open, onClose, onCreated }) {
           placeholder={'e.g. Write for a skeptical investor audience — lead with the number, cite the risk, end with the ask.'}
           className="mt-1.5 w-full resize-none rounded-lg border border-white/10 bg-neutral-950/70 p-2.5 text-base leading-relaxed text-neutral-200 outline-none transition placeholder:text-neutral-600 focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20 lg:text-sm"
         />
+
+        <button
+          type="button"
+          onClick={() => setAnalyzerOpen((o) => !o)}
+          className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-dashed border-white/15 px-3 py-2 text-xs font-medium text-neutral-400 transition hover:border-white/30 hover:text-neutral-200 active:scale-95"
+        >
+          <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+            <path fillRule="evenodd" d="M10 2a.75.75 0 01.75.75v.518a5.978 5.978 0 013.16 1.492l.366-.366a.75.75 0 111.06 1.06l-.366.367a5.978 5.978 0 011.492 3.16h.518a.75.75 0 010 1.5h-.518a5.978 5.978 0 01-1.492 3.16l.366.367a.75.75 0 11-1.06 1.06l-.367-.366a5.978 5.978 0 01-3.16 1.492v.518a.75.75 0 01-1.5 0v-.518a5.978 5.978 0 01-3.16-1.492l-.367.366a.75.75 0 01-1.06-1.06l.366-.367a5.978 5.978 0 01-1.492-3.16h-.518a.75.75 0 010-1.5h.518a5.978 5.978 0 011.492-3.16l-.366-.367a.75.75 0 011.06-1.06l.367.366A5.978 5.978 0 019.25 3.268V2.75A.75.75 0 0110 2zm0 4a4 4 0 100 8 4 4 0 000-8z" clipRule="evenodd" />
+          </svg>
+          Analyze My Writing Style
+        </button>
+
+        {analyzerOpen && (
+          <div className="mt-2.5 rounded-lg border border-white/10 bg-neutral-950/50 p-3">
+            <p className="text-[11px] leading-relaxed text-neutral-500">
+              Paste 3–5 of your own past posts, one per paragraph (separate each with a blank line). Cadence,
+              sentence-length variance, and vocabulary preferences are extracted and appended to the style
+              directive above.
+            </p>
+            <textarea
+              value={samplesText}
+              onChange={(e) => setSamplesText(e.target.value)}
+              rows={5}
+              placeholder={'First sample post...\n\nSecond sample post...\n\nThird sample post...'}
+              className="mt-2 w-full resize-none rounded-lg border border-white/10 bg-neutral-950/70 p-2.5 text-base leading-relaxed text-neutral-200 outline-none transition placeholder:text-neutral-600 focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20 lg:text-sm"
+            />
+            <div className="mt-2 flex items-center justify-between gap-2">
+              {analysisNote && <p className="text-[11px] text-neutral-500">{analysisNote}</p>}
+              <button
+                type="button"
+                onClick={handleAnalyze}
+                disabled={analyzing}
+                className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-500/90 px-3 py-2 text-xs font-semibold text-white transition hover:bg-indigo-400 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {analyzing && (
+                  <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                  </svg>
+                )}
+                Run Analysis
+              </button>
+            </div>
+          </div>
+        )}
 
         <label className="mt-3 block text-[11px] font-medium uppercase tracking-wider text-neutral-500">
           Max characters <span className="normal-case text-neutral-600">(optional)</span>

@@ -6,7 +6,7 @@ import SettingsModal from './components/SettingsModal.jsx';
 import ToastStack from './components/ToastStack.jsx';
 import HistoryDrawer from './components/HistoryDrawer.jsx';
 import StyleSwitcher from './components/StyleSwitcher.jsx';
-import { generateDrafts, refineDraft } from './lib/generateDrafts.js';
+import { generateDrafts, refineDraft, generateAlternatives } from './lib/generateDrafts.js';
 import { useLocalStorage } from './hooks/useLocalStorage.js';
 import { useToast } from './hooks/useToast.js';
 import { loadHistory, saveHistoryEntry, deleteHistoryEntry } from './lib/history.js';
@@ -70,6 +70,20 @@ export default function App() {
       showToast(source === 'ai' ? 'Draft refined' : `Draft refined (mock${error ? ' — AI unavailable' : ''})`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Refine failed');
+    }
+  };
+
+  const handleSwapRequest = async (variant, kind) => {
+    const currentText = drafts[variant];
+    if (!currentText?.trim()) return { alternatives: [] };
+    try {
+      const { alternatives, source, error } = await generateAlternatives(currentText, kind, persona);
+      if (error) showToast(`Alternatives generated (mock — AI unavailable)`);
+      else if (source === 'ai') showToast('Alternatives generated');
+      return { alternatives };
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not generate alternatives');
+      return { alternatives: [] };
     }
   };
 
@@ -204,6 +218,7 @@ export default function App() {
                 onChange={(v) => updateDraft('analytical', v)}
                 onToast={showToast}
                 onRefine={(modifierId) => handleRefineDraft('analytical', modifierId)}
+                onSwap={(kind) => handleSwapRequest('analytical', kind)}
               />
               <DraftCard
                 variant="philosophical"
@@ -211,6 +226,7 @@ export default function App() {
                 onChange={(v) => updateDraft('philosophical', v)}
                 onToast={showToast}
                 onRefine={(modifierId) => handleRefineDraft('philosophical', modifierId)}
+                onSwap={(kind) => handleSwapRequest('philosophical', kind)}
               />
               <DraftCard
                 variant="punchy"
@@ -218,6 +234,7 @@ export default function App() {
                 onChange={(v) => updateDraft('punchy', v)}
                 onToast={showToast}
                 onRefine={(modifierId) => handleRefineDraft('punchy', modifierId)}
+                onSwap={(kind) => handleSwapRequest('punchy', kind)}
               />
             </div>
           ) : (

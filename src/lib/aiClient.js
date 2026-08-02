@@ -190,6 +190,132 @@ function buildRefineUserPrompt(text, modifierInstruction) {
   return `Current draft:\n\n${text}\n\nEdit instruction: ${modifierInstruction}\n\nReturn the full revised draft and nothing else.`;
 }
 
+const ALTERNATIVES_SCHEMA = {
+  type: 'object',
+  properties: {
+    alternatives: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3 },
+  },
+  required: ['alternatives'],
+  additionalProperties: false,
+};
+
+// Hook & CTA Alternative Matrix: generates 3 distinct replacements for just
+// the opening hook or closing CTA of an existing draft, in this person's
+// voice — the rest of the draft is never sent back, only swapped in
+// client-side (src/lib/hookCta.js) once the user picks one.
+function buildAlternativesSystemPrompt(persona, kind) {
+  const antiPatterns = persona.antiPatterns?.trim();
+  const part = kind === 'hook' ? 'opening hook line' : 'closing line / call-to-action';
+
+  return `You are a ghostwriter for one specific person's personal brand on X/LinkedIn, in an established voice.
+
+VOICE:
+- Voice & tone drivers: ${persona.tones.join(', ') || 'concise and analytical'}
+- Mental models / beliefs this person reasons through: ${persona.mentalModels.join(', ') || 'none declared'}
+${antiPatterns ? `- HARD CONSTRAINTS from the user, never violate these: ${antiPatterns}` : ''}
+
+You will be given one existing draft post and asked for 3 distinct alternative versions of ONLY its ${part} — not a full rewrite. Each alternative must:
+- Fit seamlessly if it replaced that ${kind === 'hook' ? 'opening' : 'closing'} block in place, matching the draft's topic and claims.
+- Be meaningfully different from each other in angle or phrasing, not three trivial rewordings of the same sentence.
+${kind === 'hook' ? '- Never be a dictionary-style definition or meta-summary opener — a hook, per this voice\'s house rules.' : '- Never be closing engagement bait ("thoughts?", "agree?", asking the reader to comment/like/share/follow").'}
+- Never fabricate facts, statistics, or quotes not present in or reasonably inferable from the draft.
+
+Never use any of these words or phrases, in any form: ${BANNED_LANGUAGE_PROMPT_BLOCK}.
+
+Respond only with the 3 alternatives in the required structured format.`;
+}
+
+function buildAlternativesUserPrompt(text, kind) {
+  const part = kind === 'hook' ? 'opening hook line' : 'closing line / call-to-action';
+  return `Existing draft:\n\n${text}\n\nGenerate 3 distinct alternative versions of just the ${part} for this draft.`;
+}
+
+// Returns exactly 3 alternative strings. Throws on any failure — callers
+// fall back to generateAlternativesMock() in mockDrafts.js.
+export async function generateAlternativesWithAI(text, kind, persona) {
+  const anthropic = getClient();
+
+  const response = await anthropic.messages.create({
+    model: MODEL,
+    max_tokens: 1024,
+    thinking: { type: 'adaptive' },
+    output_config: {
+      effort: 'medium',
+      format: { type: 'json_schema', schema: ALTERNATIVES_SCHEMA },
+    },
+    system: buildAlternativesSystemPrompt(persona, kind),
+    messages: [{ role: 'user', content: buildAlternativesUserPrompt(text, kind) }],
+  });
+
+  if (response.stop_reason === 'refusal') {
+    throw new Error('The model declined to generate alternatives.');
+  }
+
+  const textBlock = response.content.find((b) => b.type === 'text');
+  if (!textBlock) throw new Error('No text content returned from the model.');
+
+  const parsed = JSON.parse(textBlock.text);
+  if (!Array.isArray(parsed.alternatives) || parsed.alternatives.length !== 3) {
+    throw new Error('Model response did not contain exactly 3 alternatives.');
+  }
+  return parsed.alternatives;
+}
+
+const STYLE_ANALYSIS_SCHEMA = {
+  type: 'object',
+  properties: {
+    styleDirective: { type: 'string' },
+  },
+  required: ['styleDirective'],
+  additionalProperties: false,
+};
+
+const STYLE_ANALYSIS_SYSTEM_PROMPT = `You are a writing-style analyst. You will be given 3-5 sample social posts written by one person. Analyze their writing cadence, sentence-length variance, and vocabulary preferences, then produce a single style directive.
+
+The directive must:
+- Be written as a direct instruction ("Write in short, punchy sentences under 12 words. Open with a blunt claim, never a question. Use contractions freely.").
+- Cover cadence (sentence rhythm, short vs. long mix), sentence-length variance (uniform vs. highly varied), and vocabulary preferences (formal vs. casual, contractions, jargon level, first-person usage).
+- Be specific enough to inject directly into another AI's system prompt as a style constraint — no generic filler like "write engagingly."
+- Never comment on or repeat the sample content itself — only the style.
+
+Respond only in the required structured format.`;
+
+function buildStyleAnalysisUserPrompt(samples) {
+  const numbered = samples.map((s, i) => `Sample ${i + 1}:\n${s}`).join('\n\n');
+  return `${numbered}\n\nAnalyze these samples and produce the style directive.`;
+}
+
+// Writing Style Analyzer (PresetCreator.jsx "Analyze My Writing Style"):
+// returns a single style-directive string ready to drop into a preset's
+// promptInstruction field. Throws on any failure — callers fall back to
+// analyzeWritingStyleMock() in styleAnalyzer.js.
+export async function analyzeWritingStyleWithAI(samples) {
+  const anthropic = getClient();
+
+  const response = await anthropic.messages.create({
+    model: MODEL,
+    max_tokens: 1024,
+    thinking: { type: 'adaptive' },
+    output_config: {
+      effort: 'medium',
+      format: { type: 'json_schema', schema: STYLE_ANALYSIS_SCHEMA },
+    },
+    system: STYLE_ANALYSIS_SYSTEM_PROMPT,
+    messages: [{ role: 'user', content: buildStyleAnalysisUserPrompt(samples) }],
+  });
+
+  if (response.stop_reason === 'refusal') {
+    throw new Error('The model declined to analyze this writing style.');
+  }
+
+  const textBlock = response.content.find((b) => b.type === 'text');
+  if (!textBlock) throw new Error('No text content returned from the model.');
+
+  const parsed = JSON.parse(textBlock.text);
+  if (!parsed.styleDirective?.trim()) throw new Error('Model response was missing a style directive.');
+  return parsed.styleDirective.trim();
+}
+
 // Refines a single existing draft in place — not a full regeneration.
 // Returns the revised draft text. Throws on any failure — callers fall
 // back to the mock heuristic in mockDrafts.js's refineDraftMock().

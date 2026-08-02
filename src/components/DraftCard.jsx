@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { DRAFT_MODIFIERS } from '../lib/draftModifiers.js';
+import { replaceHook, replaceCta } from '../lib/hookCta.js';
+import FeedPreviewModal from './FeedPreviewModal.jsx';
 
 const X_LIMIT = 280;
 
@@ -44,10 +46,13 @@ function getPlatformStatus(charCount) {
   return { label: 'Over limit', tone: 'red' };
 }
 
-export default function DraftCard({ variant, text, onChange, onToast, onRefine }) {
+export default function DraftCard({ variant, text, onChange, onToast, onRefine, onSwap }) {
   const meta = STYLE_META[variant];
   const [copied, setCopied] = useState(false);
   const [refining, setRefining] = useState(null); // modifier id currently in flight, or null
+  const [swapping, setSwapping] = useState(null); // 'hook' | 'cta' currently in flight, or null
+  const [swapOptions, setSwapOptions] = useState(null); // { kind, alternatives } | null
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const charCount = text.length;
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
@@ -94,6 +99,32 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine }
     }
   };
 
+  const handleSwapRequest = async (kind) => {
+    if (swapping || !text.trim()) return;
+    setSwapping(kind);
+    setSwapOptions(null);
+    try {
+      const result = await onSwap?.(kind);
+      if (result?.alternatives?.length) {
+        setSwapOptions({ kind, alternatives: result.alternatives });
+      } else {
+        onToast?.('No alternatives available');
+      }
+    } catch (err) {
+      onToast?.(err instanceof Error ? err.message : 'Could not generate alternatives');
+    } finally {
+      setSwapping(null);
+    }
+  };
+
+  const applySwap = (alternative) => {
+    if (!swapOptions) return;
+    const newText = swapOptions.kind === 'hook' ? replaceHook(text, alternative) : replaceCta(text, alternative);
+    onChange(newText);
+    onToast?.(swapOptions.kind === 'hook' ? 'Hook swapped' : 'CTA swapped');
+    setSwapOptions(null);
+  };
+
   return (
     <div className={`flex h-full min-h-0 flex-col rounded-2xl border border-white/10 bg-neutral-900/60 shadow-xl shadow-black/20 ring-1 ${meta.ring}`}>
       <div className="flex shrink-0 items-start justify-between gap-2 border-b border-white/5 px-4 py-2.5">
@@ -125,7 +156,55 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine }
             {modifier.label}
           </button>
         ))}
+
+        <span className="mx-0.5 h-3.5 w-px shrink-0 bg-white/10" />
+
+        {['hook', 'cta'].map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            onClick={() => handleSwapRequest(kind)}
+            disabled={Boolean(swapping) || !text.trim()}
+            title={kind === 'hook' ? 'Generate 3 alternative opening hooks' : 'Generate 3 alternative closing CTAs'}
+            className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.02] px-2.5 py-1.5 text-[11px] font-medium text-neutral-400 transition hover:border-white/20 hover:text-neutral-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 lg:py-1"
+          >
+            {swapping === kind && (
+              <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+              </svg>
+            )}
+            {kind === 'hook' ? 'Swap Hook' : 'Swap CTA'}
+          </button>
+        ))}
       </div>
+
+      {swapOptions && (
+        <div className="flex shrink-0 flex-col gap-1.5 border-b border-white/5 bg-white/[0.02] px-4 py-2.5">
+          <div className="flex items-center justify-between">
+            <p className="text-[10px] font-medium uppercase tracking-wider text-neutral-500">
+              Pick a new {swapOptions.kind === 'hook' ? 'hook' : 'CTA'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setSwapOptions(null)}
+              className="text-[11px] text-neutral-500 transition hover:text-neutral-300"
+            >
+              Cancel
+            </button>
+          </div>
+          {swapOptions.alternatives.map((alt, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => applySwap(alt)}
+              className="rounded-lg border border-white/10 bg-neutral-950/60 px-3 py-2 text-left text-xs leading-relaxed text-neutral-300 transition hover:border-indigo-400/40 hover:bg-indigo-500/[0.06] hover:text-neutral-100 active:scale-[0.99]"
+            >
+              {alt}
+            </button>
+          ))}
+        </div>
+      )}
 
       <textarea
         value={text}
@@ -148,6 +227,18 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine }
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setPreviewOpen(true)}
+            disabled={!text.trim()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-neutral-300 transition hover:border-white/20 hover:bg-white/[0.06] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 lg:py-1.5"
+          >
+            <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+              <path d="M10 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" />
+              <path fillRule="evenodd" d="M.664 10.59a1.651 1.651 0 010-1.186A10.004 10.004 0 0110 3c4.257 0 7.893 2.66 9.336 6.41.147.381.146.804 0 1.186A10.004 10.004 0 0110 17c-4.257 0-7.893-2.66-9.336-6.41zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" />
+            </svg>
+            <span className="hidden sm:inline">Preview</span>
+          </button>
+
           {shareSupported && (
             <button
               onClick={handleShare}
@@ -188,6 +279,8 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine }
           </button>
         </div>
       </div>
+
+      <FeedPreviewModal open={previewOpen} onClose={() => setPreviewOpen(false)} text={text} label={meta.label} />
     </div>
   );
 }

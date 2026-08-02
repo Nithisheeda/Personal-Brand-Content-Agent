@@ -210,3 +210,29 @@ export function refineDraftMock(text, modifierId) {
 
   return text;
 }
+
+// Fallback for the Hook & CTA Alternative Matrix when there's no reasoning
+// engine behind it — three generic, template-shaped rewrites of the
+// opening or closing block, distinct from each other and from the
+// original, without inventing any facts.
+export function generateAlternativesMock(text, kind) {
+  const blocks = text.split(/\n\n+/);
+  const block = (kind === 'hook' ? blocks[0] : blocks[blocks.length - 1]) || text;
+  const compact = block.replace(/\s+/g, ' ').trim();
+  const short = truncate(compact, 90);
+  const shortLower = short.replace(/[.?!]$/, '').toLowerCase();
+
+  if (kind === 'hook') {
+    return [
+      `Here's the part most people skip past: ${short}`,
+      `${short} That's the headline. It's not the interesting part.`,
+      `What if ${shortLower} isn't the story — what it forces next is?`,
+    ];
+  }
+
+  return [
+    'The teams that move first on this set the terms for everyone else.',
+    "Worth watching where this goes over the next two quarters, not just this news cycle.",
+    "This is the kind of shift that looks small right up until it isn't.",
+  ];
+}

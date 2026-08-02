@@ -209,6 +209,47 @@ heuristic in `mockDrafts.js` (`refineDraftMock`) instead of leaving the
 chip a no-op, and the result still passes through the same sanitize/
 banned-language/character-cap pipeline as everything else.
 
+## Multi-platform feed preview
+
+Every draft card has a **Preview** button next to Copy/Share that opens a
+modal (`src/components/FeedPreviewModal.jsx`) rendering the draft the way it
+would actually look dropped into a feed, not just as raw text in a textarea:
+
+- **LinkedIn Feed** — a mobile post card that visibly truncates the draft
+  at ~140 characters behind a real "...see more" toggle, with an amber note
+  showing exactly how many of the draft's characters survive before the
+  fold. That's the part a plain editor can't show you.
+- **X Thread** — splits the draft into numbered tweets (280-char aware,
+  breaking on paragraph and word boundaries) the way it'd actually thread,
+  with a live per-tweet character count.
+- **Markdown** — a clean monospace read of the raw draft, for dropping into
+  a blog post or newsletter.
+
+## Hook & CTA alternative matrix
+
+Alongside the fine-tuner chips, every draft card has **Swap Hook** and
+**Swap CTA** buttons. Tapping either sends a focused request for 3 distinct
+alternative versions of just that draft's opening hook or closing line
+(`generateAlternatives()` in `generateDrafts.js`, `generateAlternativesWithAI()`
+in `aiClient.js`) — the rest of the draft is never touched. Pick one from the
+inline list to swap it in, or Cancel to keep the original; the swap itself
+happens client-side (`src/lib/hookCta.js`) by replacing just the first or
+last paragraph block. Same mock fallback pattern as the rest of the app —
+`generateAlternativesMock()` in `mockDrafts.js` stands in when there's no
+key or a live call fails.
+
+## Writing Style Analyzer (voice matching)
+
+Inside **+ New Preset**, an "Analyze My Writing Style" toggle reveals a
+textarea for pasting 3–5 of your own past posts (one per paragraph, blank
+line between each). Running the analysis (`analyzeWritingStyle()` in
+`generateDrafts.js`) extracts writing cadence, sentence-length variance, and
+vocabulary preferences, then appends the result directly into the preset's
+style directive field — ready to save as-is or edit further. Falls back to a
+local heuristic (`src/lib/styleAnalyzer.js`, measuring sentence-length mean/
+variance, contraction and question-mark usage, average word length) when
+there's no key or the live call fails, so the feature never dead-ends.
+
 ## Output sanitization
 
 Generated text is run through `src/lib/sanitize.js` before it reaches the UI,

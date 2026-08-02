@@ -1,11 +1,18 @@
 import { parseInput } from './contentParser.js';
-import { generateMockDrafts, refineDraftMock } from './mockDrafts.js';
-import { generateDraftsWithAI, refineDraftWithAI, isAiConfigured } from './aiClient.js';
+import { generateMockDrafts, refineDraftMock, generateAlternativesMock } from './mockDrafts.js';
+import {
+  generateDraftsWithAI,
+  refineDraftWithAI,
+  generateAlternativesWithAI,
+  analyzeWritingStyleWithAI,
+  isAiConfigured,
+} from './aiClient.js';
 import { parseUrl } from './parseUrl.js';
 import { sanitizeText } from './sanitize.js';
 import { stripBannedLanguage } from './writingRules.js';
 import { getOutputStyle } from './outputStyles.js';
 import { getDraftModifier } from './draftModifiers.js';
+import { analyzeWritingStyleMock } from './styleAnalyzer.js';
 
 // Enforces an output style's hard character cap (e.g. "Short X Post"'s
 // 200) as the very last step, after sanitization has already run. Doing it
@@ -138,6 +145,53 @@ export async function refineDraft(text, modifierId, persona, outputStyle = 'bala
     console.warn('Live AI refine failed, falling back to a mock heuristic:', err);
     return {
       text: finalizeSingle(refineDraftMock(text, modifierId), outputStyle),
+      source: 'mock',
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+// Hook & CTA Alternative Matrix: generates 3 distinct alternative versions
+// of just a draft's opening hook or closing CTA ("hook" | "cta"), leaving
+// the rest of the draft untouched — the caller (DraftCard.jsx) swaps one
+// in client-side via src/lib/hookCta.js. Same graceful mock fallback as
+// everything else.
+export async function generateAlternatives(text, kind, persona) {
+  const finalizeAlt = (alt) => stripBannedLanguage(sanitizeText(alt));
+
+  if (!isAiConfigured()) {
+    return { alternatives: generateAlternativesMock(text, kind).map(finalizeAlt), source: 'mock' };
+  }
+
+  try {
+    const alternatives = await generateAlternativesWithAI(text, kind, persona);
+    return { alternatives: alternatives.map(finalizeAlt), source: 'ai' };
+  } catch (err) {
+    console.warn('Live AI alternatives failed, falling back to mock heuristics:', err);
+    return {
+      alternatives: generateAlternativesMock(text, kind).map(finalizeAlt),
+      source: 'mock',
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+// Writing Style Analyzer (PresetCreator.jsx "Analyze My Writing Style"):
+// extracts a style directive from 3-5 pasted sample posts, ready to drop
+// straight into a preset's style-directive field. Same graceful mock
+// fallback as everything else.
+export async function analyzeWritingStyle(samples) {
+  if (!isAiConfigured()) {
+    return { directive: analyzeWritingStyleMock(samples), source: 'mock' };
+  }
+
+  try {
+    const directive = await analyzeWritingStyleWithAI(samples);
+    return { directive: stripBannedLanguage(sanitizeText(directive)), source: 'ai' };
+  } catch (err) {
+    console.warn('Live AI style analysis failed, falling back to a local heuristic:', err);
+    return {
+      directive: analyzeWritingStyleMock(samples),
       source: 'mock',
       error: err instanceof Error ? err.message : String(err),
     };
