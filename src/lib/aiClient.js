@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { BANNED_LANGUAGE_PROMPT_BLOCK } from './writingRules.js';
+import { getOutputStyle } from './outputStyles.js';
 
 const ENV_API_KEY = import.meta.env.VITE_ANTHROPIC_API_KEY;
 const BASE_URL = import.meta.env.VITE_AI_BASE_URL || undefined;
@@ -70,8 +71,9 @@ const DRAFT_SCHEMA = {
   additionalProperties: false,
 };
 
-function buildSystemPrompt(persona) {
+function buildSystemPrompt(persona, outputStyleId) {
   const antiPatterns = persona.antiPatterns?.trim();
+  const style = getOutputStyle(outputStyleId);
 
   return `You are a ghostwriter for one specific person's personal brand on X/LinkedIn. Never break character, never mention that you are an AI.
 
@@ -117,6 +119,7 @@ If two drafts could be swapped between headers and still make sense, they're not
 Never use any of these words or phrases, in any draft, in any form: ${BANNED_LANGUAGE_PROMPT_BLOCK}.
 No corporate buzzwords. No generic AI essay transitions. No closing engagement-bait ("thoughts?", "agree?", asking the reader to comment/like/share/follow). An opening provocative question is encouraged; a closing filler question is not.
 ${antiPatterns ? `\nHARD CONSTRAINTS from the user, never violate these under any circumstance: ${antiPatterns}\n` : ''}
+${style.promptInstruction ? `\n===== ACTIVE OUTPUT STYLE =====\n\n${style.promptInstruction}\n` : ''}
 ===== FORMAT RULES =====
 - Each draft must be able to stand alone as a finished post — no placeholders, no "[insert X here]".
 - Target roughly 200–500 characters each so they fit comfortably within X's 280-character-aware editing flow (the user will trim further) — err toward shorter and punchier rather than longer.
@@ -139,7 +142,7 @@ function buildUserPrompt(segments) {
 
 // Calls the live Anthropic API and returns { analytical, philosophical, punchy }.
 // Throws on any failure — callers are expected to fall back to mock templates.
-export async function generateDraftsWithAI(segments, persona) {
+export async function generateDraftsWithAI(segments, persona, outputStyleId = 'balanced') {
   const anthropic = getClient();
 
   const response = await anthropic.messages.create({
@@ -150,7 +153,7 @@ export async function generateDraftsWithAI(segments, persona) {
       effort: 'high',
       format: { type: 'json_schema', schema: DRAFT_SCHEMA },
     },
-    system: buildSystemPrompt(persona),
+    system: buildSystemPrompt(persona, outputStyleId),
     messages: [{ role: 'user', content: buildUserPrompt(segments) }],
   });
 

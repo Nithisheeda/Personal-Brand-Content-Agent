@@ -4,16 +4,30 @@ import { generateDraftsWithAI, isAiConfigured } from './aiClient.js';
 import { parseUrl } from './parseUrl.js';
 import { sanitizeDrafts } from './sanitize.js';
 import { stripBannedLanguage } from './writingRules.js';
+import { getOutputStyle } from './outputStyles.js';
 
-// Sanitizes Unicode/quotes, then runs the banned-language safety net over
-// every draft — a regex backstop for buzzwords/AI-transitions/engagement
-// bait on top of the system prompt's own instructions, so a model slip-up
-// doesn't reach the UI. Applied identically to the AI and mock paths.
-function finalizeDrafts(drafts) {
+// Enforces an output style's hard character cap (e.g. "Short X Post"'s
+// 200) as the very last step, after sanitization has already run. Doing it
+// last matters: sanitizeDrafts() expands a single-char ellipsis ("…") into
+// three ASCII dots, which can push an already-truncated draft a couple of
+// characters over its cap — truncating again afterward guarantees the cap
+// actually holds. Applied to both the AI and mock paths, since the prompt
+// asking the model to self-limit isn't itself a guarantee.
+function enforceMaxChars(text, maxChars) {
+  if (!maxChars || text.length <= maxChars) return text;
+  return text.slice(0, maxChars - 1).trimEnd() + '…';
+}
+
+// Sanitizes Unicode/quotes, runs the banned-language safety net, then caps
+// length for the active output style. Applied identically to the AI and
+// mock paths so a model slip-up (or the mock engine's own truncation
+// quirks) never reaches the UI.
+function finalizeDrafts(drafts, outputStyleId) {
   const clean = sanitizeDrafts(drafts);
+  const maxChars = getOutputStyle(outputStyleId).maxChars;
   const final = {};
   for (const key of Object.keys(clean)) {
-    final[key] = stripBannedLanguage(clean[key]);
+    final[key] = enforceMaxChars(stripBannedLanguage(clean[key]), maxChars);
   }
   return final;
 }
@@ -71,26 +85,26 @@ async function enrichLinkSegments(segments) {
 // API when a key is configured, and falls back to local mock templates on
 // missing config or any failure (network, refusal, parse error) so the app
 // never dead-ends. Output is always sanitized before it reaches the UI.
-export async function generateDrafts(raw, persona, inputMode = 'auto') {
+export async function generateDrafts(raw, persona, inputMode = 'auto', outputStyle = 'balanced') {
   const { segments } = parseInput(raw, inputMode);
   const { aiSegments, mockSegments, notices } = await enrichLinkSegments(segments);
   const mockRaw = mockSegments.map((s) => s.value).join('\n\n') || raw;
 
   if (!isAiConfigured()) {
     return {
-      drafts: finalizeDrafts(generateMockDrafts(mockRaw, persona)),
+      drafts: finalizeDrafts(generateMockDrafts(mockRaw, persona, outputStyle), outputStyle),
       source: 'mock',
       linkNotices: notices,
     };
   }
 
   try {
-    const drafts = await generateDraftsWithAI(aiSegments, persona);
-    return { drafts: finalizeDrafts(drafts), source: 'ai', linkNotices: notices };
+    const drafts = await generateDraftsWithAI(aiSegments, persona, outputStyle);
+    return { drafts: finalizeDrafts(drafts, outputStyle), source: 'ai', linkNotices: notices };
   } catch (err) {
     console.warn('Live AI generation failed, falling back to mock templates:', err);
     return {
-      drafts: finalizeDrafts(generateMockDrafts(mockRaw, persona)),
+      drafts: finalizeDrafts(generateMockDrafts(mockRaw, persona, outputStyle), outputStyle),
       source: 'mock',
       error: err instanceof Error ? err.message : String(err),
       linkNotices: notices,

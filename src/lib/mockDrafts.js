@@ -11,6 +11,14 @@
 // draft doesn't read like the exact "Wikipedia summary" pattern the live
 // prompt explicitly forbids. (Banned-language stripping is applied once,
 // uniformly for both the AI and mock paths, by generateDrafts.js.)
+//
+// The output-style quick-switcher (src/lib/outputStyles.js) can't really
+// reweight this engine's *reasoning* the way it reweights the live AI's —
+// there's no reasoning here to reweight — but a mechanical constraint like
+// "Short X Post"'s character cap is honored, so switching styles still
+// visibly changes the fallback output.
+
+import { getOutputStyle } from './outputStyles.js';
 
 const URL_RE = /https?:\/\/\S+/gi;
 
@@ -161,10 +169,16 @@ export function generatePunchyTake(raw, persona) {
   return lines.join('\n');
 }
 
-export function generateMockDrafts(raw, persona) {
+export function generateMockDrafts(raw, persona, outputStyleId = 'balanced') {
+  const style = getOutputStyle(outputStyleId);
+  const finalize = (text) => {
+    const clean = applyAntiPatterns(text, persona.antiPatterns);
+    return style.maxChars ? truncate(clean, style.maxChars) : clean;
+  };
+
   return {
-    analytical: applyAntiPatterns(generateAnalyticalTake(raw, persona), persona.antiPatterns),
-    philosophical: applyAntiPatterns(generatePhilosophicalTake(raw, persona), persona.antiPatterns),
-    punchy: applyAntiPatterns(generatePunchyTake(raw, persona), persona.antiPatterns),
+    analytical: finalize(generateAnalyticalTake(raw, persona)),
+    philosophical: finalize(generatePhilosophicalTake(raw, persona)),
+    punchy: finalize(generatePunchyTake(raw, persona)),
   };
 }

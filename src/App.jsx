@@ -4,9 +4,12 @@ import PersonaPanel from './components/PersonaPanel.jsx';
 import DraftCard from './components/DraftCard.jsx';
 import SettingsModal from './components/SettingsModal.jsx';
 import ToastStack from './components/ToastStack.jsx';
+import HistoryDrawer from './components/HistoryDrawer.jsx';
+import StyleSwitcher from './components/StyleSwitcher.jsx';
 import { generateDrafts } from './lib/generateDrafts.js';
 import { useLocalStorage } from './hooks/useLocalStorage.js';
 import { useToast } from './hooks/useToast.js';
+import { loadHistory, saveHistoryEntry, deleteHistoryEntry } from './lib/history.js';
 
 const DEFAULT_PERSONA = {
   interests: ['AI/Technology', 'Philosophy', 'Business Case Studies'],
@@ -28,6 +31,9 @@ export default function App() {
   const [genStatus, setGenStatus] = useState(null); // { source: 'ai' | 'mock', error?: string }
   const [linkNotices, setLinkNotices] = useState([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [history, setHistory] = useState(() => loadHistory());
+  const [outputStyle, setOutputStyle] = useLocalStorage('engine1.outputStyle', 'balanced');
   const { toasts, showToast } = useToast();
 
   const handleGenerate = async () => {
@@ -37,12 +43,15 @@ export default function App() {
       const { drafts: result, source, error, linkNotices: notices } = await generateDrafts(
         input,
         persona,
-        inputMode
+        inputMode,
+        outputStyle
       );
       setDrafts(result);
       setGenStatus({ source, error });
       setLinkNotices(notices || []);
       setHasGenerated(true);
+      saveHistoryEntry({ input, persona, outputStyle, drafts: result, source });
+      setHistory(loadHistory());
     } finally {
       setIsGenerating(false);
     }
@@ -52,51 +61,107 @@ export default function App() {
     setDrafts((prev) => ({ ...prev, [variant]: value }));
   };
 
+  const handleViewHistoryEntry = (entry) => {
+    setInput(entry.input);
+    setDrafts(entry.drafts);
+    setGenStatus({ source: entry.source });
+    setLinkNotices([]);
+    setHasGenerated(true);
+    if (entry.outputStyle) setOutputStyle(entry.outputStyle);
+    setHistoryOpen(false);
+    showToast('Loaded from history');
+  };
+
+  const handleDeleteHistoryEntry = (id) => {
+    deleteHistoryEntry(id);
+    setHistory(loadHistory());
+    showToast('Removed from history');
+  };
+
+  const handleCopyHistoryEntry = async (entry) => {
+    const combined = [
+      `Analytical:\n${entry.drafts.analytical}`,
+      `Philosophical:\n${entry.drafts.philosophical}`,
+      `Punchy Builder:\n${entry.drafts.punchy}`,
+    ].join('\n\n---\n\n');
+    try {
+      await navigator.clipboard.writeText(combined);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = combined;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    showToast('All three drafts copied');
+  };
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-neutral-950">
       <div className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(ellipse_80%_50%_at_50%_-20%,rgba(99,102,241,0.18),transparent)]" />
 
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/5 px-6 py-3">
-        <div className="min-w-0">
-          <div className="flex items-baseline gap-2">
-            <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-indigo-400">
-              Engine 1
-            </p>
-            <span className="text-[10px] text-neutral-600">V0.3 Studio</span>
+      <header className="flex shrink-0 flex-col gap-2.5 border-b border-white/5 px-6 py-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-2">
+              <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-indigo-400">
+                Engine 1
+              </p>
+              <span className="text-[10px] text-neutral-600">V0.3 Studio</span>
+            </div>
+            <h1 className="truncate text-lg font-semibold tracking-tight text-white sm:text-xl">
+              Personal Brand Content Agent
+            </h1>
           </div>
-          <h1 className="truncate text-lg font-semibold tracking-tight text-white sm:text-xl">
-            Personal Brand Content Agent
-          </h1>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {hasGenerated && genStatus && (
-            <span
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                genStatus.source === 'ai'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                  : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-              }`}
-              title={genStatus.error || undefined}
+          <div className="flex shrink-0 items-center gap-2">
+            {hasGenerated && genStatus && (
+              <span
+                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                  genStatus.source === 'ai'
+                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                    : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                }`}
+                title={genStatus.error || undefined}
+              >
+                {genStatus.source === 'ai' ? 'Live AI drafts' : 'Mock templates'}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              aria-label="Open history"
+              title="Generation history"
+              className="-m-1.5 rounded-lg p-1.5 text-neutral-500 transition hover:text-white active:scale-95"
             >
-              {genStatus.source === 'ai' ? 'Live AI drafts' : 'Mock templates'}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            aria-label="Open settings"
-            title="Settings — API key"
-            className="-m-1.5 rounded-lg p-1.5 text-neutral-500 transition hover:text-white active:scale-95"
-          >
-            <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-              <path
-                fillRule="evenodd"
-                d="M8.34 1.804A1 1 0 019.32 1h1.36a1 1 0 01.98.804l.295 1.473c.497.144.971.342 1.416.587l1.25-.834a1 1 0 011.229.15l.962.962a1 1 0 01.15 1.229l-.834 1.25c.245.445.443.919.587 1.416l1.473.294a1 1 0 01.804.98v1.361a1 1 0 01-.804.98l-1.473.295a6.95 6.95 0 01-.587 1.416l.834 1.25a1 1 0 01-.15 1.229l-.962.962a1 1 0 01-1.229.15l-1.25-.834a6.953 6.953 0 01-1.416.587l-.294 1.473a1 1 0 01-.98.804H9.32a1 1 0 01-.98-.804l-.295-1.473a6.957 6.957 0 01-1.416-.587l-1.25.834a1 1 0 01-1.229-.15l-.962-.962a1 1 0 01-.15-1.229l.834-1.25a6.957 6.957 0 01-.587-1.416l-1.473-.294A1 1 0 011 10.68V9.32a1 1 0 01.804-.98l1.473-.295c.144-.497.342-.971.587-1.416l-.834-1.25a1 1 0 01.15-1.229l.962-.962A1 1 0 015.35 3.04l1.25.834a6.957 6.957 0 011.416-.587l.294-1.473zM13 10a3 3 0 11-6 0 3 3 0 016 0z"
-                clipRule="evenodd"
-              />
-            </svg>
-          </button>
+              <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                <path
+                  fillRule="evenodd"
+                  d="M10 2a8 8 0 108 8 .75.75 0 00-1.5 0 6.5 6.5 0 11-1.989-4.67.75.75 0 001.037-1.084A7.976 7.976 0 0010 2z"
+                  clipRule="evenodd"
+                />
+                <path fillRule="evenodd" d="M10 2.75a.75.75 0 01.75.75v.5a.75.75 0 01-1.5 0V3.5a.75.75 0 01.75-.75zM10.75 6a.75.75 0 00-1.5 0v4c0 .199.079.39.22.53l2.5 2.5a.75.75 0 101.06-1.06L10.75 9.69V6z" clipRule="evenodd" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Open settings"
+              title="Settings — API key"
+              className="-m-1.5 rounded-lg p-1.5 text-neutral-500 transition hover:text-white active:scale-95"
+            >
+              <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                <path
+                  fillRule="evenodd"
+                  d="M8.34 1.804A1 1 0 019.32 1h1.36a1 1 0 01.98.804l.295 1.473c.497.144.971.342 1.416.587l1.25-.834a1 1 0 011.229.15l.962.962a1 1 0 01.15 1.229l-.834 1.25c.245.445.443.919.587 1.416l1.473.294a1 1 0 01.804.98v1.361a1 1 0 01-.804.98l-1.473.295a6.95 6.95 0 01-.587 1.416l.834 1.25a1 1 0 01-.15 1.229l-.962.962a1 1 0 01-1.229.15l-1.25-.834a6.953 6.953 0 01-1.416.587l-.294 1.473a1 1 0 01-.98.804H9.32a1 1 0 01-.98-.804l-.295-1.473a6.957 6.957 0 01-1.416-.587l-1.25.834a1 1 0 01-1.229-.15l-.962-.962a1 1 0 01-.15-1.229l.834-1.25a6.957 6.957 0 01-.587-1.416l-1.473-.294A1 1 0 011 10.68V9.32a1 1 0 01.804-.98l1.473-.295c.144-.497.342-.971.587-1.416l-.834-1.25a1 1 0 01.15-1.229l.962-.962A1 1 0 015.35 3.04l1.25.834a6.957 6.957 0 011.416-.587l.294-1.473zM13 10a3 3 0 11-6 0 3 3 0 016 0z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </button>
+          </div>
         </div>
+
+        <StyleSwitcher value={outputStyle} onChange={setOutputStyle} />
       </header>
 
       <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-2 lg:overflow-hidden">
@@ -166,6 +231,14 @@ export default function App() {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         onSaved={(message) => showToast(message)}
+      />
+      <HistoryDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        entries={history}
+        onView={handleViewHistoryEntry}
+        onCopyEntry={handleCopyHistoryEntry}
+        onDelete={handleDeleteHistoryEntry}
       />
       <ToastStack toasts={toasts} />
     </div>

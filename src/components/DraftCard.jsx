@@ -28,12 +28,29 @@ const STYLE_META = {
 
 const shareSupported = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
+// X/Twitter readiness tiers: comfortably under the 280 hard limit, close
+// enough to the limit to warrant a second look, or over it outright.
+const PLATFORM_READY_MAX = 240;
+const TONE_CLASSES = {
+  emerald: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+  amber: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
+  red: 'border-red-500/30 bg-red-500/10 text-red-300',
+};
+
+function getPlatformStatus(charCount) {
+  if (charCount <= PLATFORM_READY_MAX) return { label: 'X-ready', tone: 'emerald' };
+  if (charCount <= X_LIMIT) return { label: 'Near limit', tone: 'amber' };
+  return { label: 'Over limit', tone: 'red' };
+}
+
 export default function DraftCard({ variant, text, onChange, onToast }) {
   const meta = STYLE_META[variant];
   const [copied, setCopied] = useState(false);
 
   const charCount = text.length;
+  const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
   const overLimit = charCount > X_LIMIT;
+  const platformStatus = getPlatformStatus(charCount);
 
   const handleCopy = async () => {
     try {
@@ -83,14 +100,19 @@ export default function DraftCard({ variant, text, onChange, onToast }) {
         className="min-h-0 flex-1 resize-none overflow-y-auto bg-transparent px-4 py-2.5 text-base leading-relaxed text-neutral-200 outline-none placeholder:text-neutral-600 lg:text-sm"
       />
 
-      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/5 px-4 py-2.5">
-        <span
-          className={`counter text-[11px] tabular-nums ${
-            overLimit ? 'font-medium text-red-400' : 'text-neutral-500'
-          }`}
-        >
-          {charCount} / {X_LIMIT}
-        </span>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/5 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={`counter text-[11px] tabular-nums ${
+              overLimit ? 'font-medium text-red-400' : 'text-neutral-500'
+            }`}
+          >
+            {charCount} / {X_LIMIT} · {wordCount}w
+          </span>
+          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${TONE_CLASSES[platformStatus.tone]}`}>
+            {platformStatus.label}
+          </span>
+        </div>
 
         <div className="flex items-center gap-2">
           {shareSupported && (

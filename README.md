@@ -137,6 +137,37 @@ The live AI path also runs with adaptive thinking at `effort: "high"`
 (up from a fast, thinking-disabled pass) — worth the extra latency for the
 analytical depth this is meant to produce.
 
+## Generation history
+
+Every completed run — AI or mock — is auto-saved to `localStorage`
+(`src/lib/history.js`, key `engine1.history`, capped at 50 entries) with a
+timestamp and a short topic preview. Open it from the clock icon in the
+header: a slide-over drawer (`src/components/HistoryDrawer.jsx`) lists past
+runs newest-first, searchable by topic, each with **View** (restores the
+input, drafts, and output style into the main screen), **Copy** (all three
+drafts at once, labeled), and **Delete**.
+
+## Output style quick-switcher
+
+The segmented control under the header title (`src/components/StyleSwitcher.jsx`,
+persisted as `engine1.outputStyle`) picks a "primary output style" —
+Balanced (default), Analytical, Punchy Builder, or Short X Post — that takes
+effect on the *next* generation, no trip to Settings required. It doesn't
+change which three takes get generated, it re-weights how they're written:
+the live AI path gets an extra system-prompt instruction block
+(`src/lib/outputStyles.js`), and "Short X Post" additionally applies a hard
+200-character cap enforced as the very last step in `generateDrafts.js` —
+after sanitization, so a "…"-to-"..." expansion can't push a draft back over
+the cap — on both the AI and mock paths, since asking the model to self-
+limit isn't itself a guarantee.
+
+## Platform character & word counts
+
+Every draft card shows a live `chars / 280 · Nw` counter plus a platform
+readiness badge: green **X-ready** (≤240 chars), amber **Near limit**
+(241–280), or red **Over limit** (>280) — recalculated on every keystroke
+while editing a draft inline.
+
 ## Mobile output actions
 
 Every draft card has two actions, sized as full touch targets on mobile:
