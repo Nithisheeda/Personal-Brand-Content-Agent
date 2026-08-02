@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DRAFT_MODIFIERS } from '../lib/draftModifiers.js';
 
 const X_LIMIT = 280;
 
@@ -43,9 +44,10 @@ function getPlatformStatus(charCount) {
   return { label: 'Over limit', tone: 'red' };
 }
 
-export default function DraftCard({ variant, text, onChange, onToast }) {
+export default function DraftCard({ variant, text, onChange, onToast, onRefine }) {
   const meta = STYLE_META[variant];
   const [copied, setCopied] = useState(false);
+  const [refining, setRefining] = useState(null); // modifier id currently in flight, or null
 
   const charCount = text.length;
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
@@ -82,6 +84,16 @@ export default function DraftCard({ variant, text, onChange, onToast }) {
     }
   };
 
+  const handleRefine = async (modifierId) => {
+    if (refining || !text.trim()) return;
+    setRefining(modifierId);
+    try {
+      await onRefine?.(modifierId);
+    } finally {
+      setRefining(null);
+    }
+  };
+
   return (
     <div className={`flex h-full min-h-0 flex-col rounded-2xl border border-white/10 bg-neutral-900/60 shadow-xl shadow-black/20 ring-1 ${meta.ring}`}>
       <div className="flex shrink-0 items-start justify-between gap-2 border-b border-white/5 px-4 py-2.5">
@@ -92,6 +104,27 @@ export default function DraftCard({ variant, text, onChange, onToast }) {
           </div>
           <p className="mt-0.5 truncate text-[11px] text-neutral-500">{meta.description}</p>
         </div>
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-white/5 px-4 py-2">
+        {DRAFT_MODIFIERS.map((modifier) => (
+          <button
+            key={modifier.id}
+            type="button"
+            onClick={() => handleRefine(modifier.id)}
+            disabled={Boolean(refining) || !text.trim()}
+            title={modifier.instruction}
+            className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.02] px-2.5 py-1.5 text-[11px] font-medium text-neutral-400 transition hover:border-white/20 hover:text-neutral-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 lg:py-1"
+          >
+            {refining === modifier.id && (
+              <svg className="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+              </svg>
+            )}
+            {modifier.label}
+          </button>
+        ))}
       </div>
 
       <textarea

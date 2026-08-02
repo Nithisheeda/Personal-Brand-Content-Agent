@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { exportHistory } from '../lib/exportHistory.js';
 
 function formatRelativeTime(ts) {
   const diffMs = Date.now() - ts;
@@ -15,7 +16,7 @@ function formatRelativeTime(ts) {
 // Slide-over from the right (full-width sheet on mobile, fixed-width panel
 // on desktop). Kept mounted at all times so the translate-x transition can
 // run — visibility is `open`, not conditional rendering.
-export default function HistoryDrawer({ open, onClose, entries, onView, onCopyEntry, onDelete }) {
+export default function HistoryDrawer({ open, onClose, entries, onView, onCopyEntry, onDelete, onToast }) {
   const [query, setQuery] = useState('');
 
   const filtered = useMemo(() => {
@@ -23,6 +24,15 @@ export default function HistoryDrawer({ open, onClose, entries, onView, onCopyEn
     if (!q) return entries;
     return entries.filter((e) => e.topicPreview.toLowerCase().includes(q));
   }, [entries, query]);
+
+  const handleExport = (format) => {
+    const exported = exportHistory(filtered, format);
+    if (exported) {
+      onToast?.(`Exported ${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'} as .${format}`);
+    } else {
+      onToast?.('Nothing to export');
+    }
+  };
 
   return (
     <>
@@ -53,13 +63,32 @@ export default function HistoryDrawer({ open, onClose, entries, onView, onCopyEn
           </button>
         </div>
 
-        <div className="shrink-0 border-b border-white/5 px-4 py-3">
+        <div className="shrink-0 space-y-2.5 border-b border-white/5 px-4 py-3">
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search past topics…"
             className="w-full rounded-lg border border-white/10 bg-neutral-950/70 px-3 py-2.5 text-base text-neutral-100 outline-none transition placeholder:text-neutral-600 focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20 lg:text-sm"
           />
+
+          <div className="flex items-center gap-1.5">
+            <span className="shrink-0 text-[10px] font-medium uppercase tracking-wider text-neutral-600">
+              Export {filtered.length !== entries.length ? `(${filtered.length} shown)` : 'History'}
+            </span>
+            <div className="flex flex-1 items-center justify-end gap-1.5">
+              {['md', 'txt', 'csv'].map((format) => (
+                <button
+                  key={format}
+                  type="button"
+                  onClick={() => handleExport(format)}
+                  disabled={filtered.length === 0}
+                  className="rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-1.5 text-[11px] font-medium text-neutral-400 transition hover:border-white/20 hover:text-neutral-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
+                >
+                  .{format}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-3">

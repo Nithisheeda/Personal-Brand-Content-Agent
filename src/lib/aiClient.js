@@ -170,3 +170,47 @@ export async function generateDraftsWithAI(segments, persona, outputStyleId = 'b
   }
   return parsed;
 }
+
+function buildRefineSystemPrompt(persona) {
+  const antiPatterns = persona.antiPatterns?.trim();
+
+  return `You are editing a single existing social post draft for a personal brand, in this person's established voice. You are not writing a new post — you are applying one specific, targeted edit to the draft you're given.
+
+VOICE (preserve this):
+- Voice & tone drivers: ${persona.tones.join(', ') || 'concise and analytical'}
+- Mental models / beliefs this person reasons through: ${persona.mentalModels.join(', ') || 'none declared'}
+${antiPatterns ? `- HARD CONSTRAINTS from the user, never violate these: ${antiPatterns}` : ''}
+
+Never use any of these words or phrases, in any form: ${BANNED_LANGUAGE_PROMPT_BLOCK}.
+
+Respond with ONLY the revised draft text — no preamble, no explanation of what you changed, no quotation marks wrapping it, no markdown formatting, no labels.`;
+}
+
+function buildRefineUserPrompt(text, modifierInstruction) {
+  return `Current draft:\n\n${text}\n\nEdit instruction: ${modifierInstruction}\n\nReturn the full revised draft and nothing else.`;
+}
+
+// Refines a single existing draft in place — not a full regeneration.
+// Returns the revised draft text. Throws on any failure — callers fall
+// back to the mock heuristic in mockDrafts.js's refineDraftMock().
+export async function refineDraftWithAI(text, modifierInstruction, persona) {
+  const anthropic = getClient();
+
+  const response = await anthropic.messages.create({
+    model: MODEL,
+    max_tokens: 1024,
+    thinking: { type: 'adaptive' },
+    output_config: { effort: 'medium' },
+    system: buildRefineSystemPrompt(persona),
+    messages: [{ role: 'user', content: buildRefineUserPrompt(text, modifierInstruction) }],
+  });
+
+  if (response.stop_reason === 'refusal') {
+    throw new Error('The model declined to refine this draft.');
+  }
+
+  const textBlock = response.content.find((b) => b.type === 'text');
+  if (!textBlock || !textBlock.text.trim()) throw new Error('No text content returned from the model.');
+
+  return textBlock.text.trim();
+}

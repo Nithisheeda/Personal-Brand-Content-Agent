@@ -182,3 +182,31 @@ export function generateMockDrafts(raw, persona, outputStyleId = 'balanced') {
     punchy: finalize(generatePunchyTake(raw, persona)),
   };
 }
+
+// Fallback for the inline fine-tuner chips when there's no reasoning
+// engine behind them — mechanical heuristics standing in for what the
+// live AI does with actual understanding of the text.
+export function refineDraftMock(text, modifierId) {
+  if (modifierId === 'shorter') {
+    const target = Math.max(60, Math.round(text.length * 0.6));
+    return truncate(text, target);
+  }
+
+  if (modifierId === 'punchier') {
+    // Keep only the first sentence of each paragraph — a crude proxy for
+    // "cut the hedging," the one thing a template engine can do reliably.
+    return text
+      .split('\n\n')
+      .map((para) => (para.split(/(?<=[.!?])\s/)[0] || para).trim())
+      .filter(Boolean)
+      .join('\n\n');
+  }
+
+  if (modifierId === 'data-point') {
+    // Can't fabricate a real stat responsibly without reasoning over the
+    // source — say so plainly rather than inventing one.
+    return `${text}\n\n(Add a real stat here — mock mode can't infer one from the source.)`;
+  }
+
+  return text;
+}

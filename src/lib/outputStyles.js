@@ -4,8 +4,14 @@
 // gets an extra instruction block in the system prompt, the mock path
 // applies whatever mechanical constraint it can actually enforce (e.g. a
 // hard character cap).
+//
+// Alongside the four built-ins, users can save their own custom presets
+// (name + style directive + optional character cap) — persisted to
+// localStorage and merged into the same list everywhere a style is looked
+// up, so a custom preset works identically to a built-in one everywhere
+// downstream (the live prompt, the mock cap enforcement, history entries).
 
-export const OUTPUT_STYLES = [
+export const BUILTIN_OUTPUT_STYLES = [
   {
     id: 'balanced',
     label: 'Balanced',
@@ -35,6 +41,52 @@ export const OUTPUT_STYLES = [
   },
 ];
 
+const CUSTOM_STORAGE_KEY = 'engine1.customOutputStyles';
+
+export function loadCustomStyles() {
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCustomStyles(styles) {
+  try {
+    window.localStorage.setItem(CUSTOM_STORAGE_KEY, JSON.stringify(styles));
+  } catch {
+    // Quota exceeded or private browsing — the preset just won't persist
+    // past this session, which is a reasonable degrade rather than a crash.
+  }
+}
+
+export function saveCustomStyle({ label, description, promptInstruction, maxChars }) {
+  const trimmedLabel = (label || '').trim();
+  if (!trimmedLabel) throw new Error('A preset needs a name.');
+
+  const entry = {
+    id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    label: trimmedLabel,
+    description: (description || '').trim(),
+    promptInstruction: (promptInstruction || '').trim() || undefined,
+    maxChars: maxChars ? Number(maxChars) : undefined,
+    custom: true,
+  };
+
+  writeCustomStyles([...loadCustomStyles(), entry]);
+  return entry;
+}
+
+export function deleteCustomStyle(id) {
+  writeCustomStyles(loadCustomStyles().filter((s) => s.id !== id));
+}
+
+export function getAllOutputStyles() {
+  return [...BUILTIN_OUTPUT_STYLES, ...loadCustomStyles()];
+}
+
 export function getOutputStyle(id) {
-  return OUTPUT_STYLES.find((s) => s.id === id) || OUTPUT_STYLES[0];
+  return getAllOutputStyles().find((s) => s.id === id) || BUILTIN_OUTPUT_STYLES[0];
 }

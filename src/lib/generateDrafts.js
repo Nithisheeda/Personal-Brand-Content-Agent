@@ -1,14 +1,15 @@
 import { parseInput } from './contentParser.js';
-import { generateMockDrafts } from './mockDrafts.js';
-import { generateDraftsWithAI, isAiConfigured } from './aiClient.js';
+import { generateMockDrafts, refineDraftMock } from './mockDrafts.js';
+import { generateDraftsWithAI, refineDraftWithAI, isAiConfigured } from './aiClient.js';
 import { parseUrl } from './parseUrl.js';
-import { sanitizeDrafts } from './sanitize.js';
+import { sanitizeText } from './sanitize.js';
 import { stripBannedLanguage } from './writingRules.js';
 import { getOutputStyle } from './outputStyles.js';
+import { getDraftModifier } from './draftModifiers.js';
 
 // Enforces an output style's hard character cap (e.g. "Short X Post"'s
 // 200) as the very last step, after sanitization has already run. Doing it
-// last matters: sanitizeDrafts() expands a single-char ellipsis ("…") into
+// last matters: sanitization expands a single-char ellipsis ("…") into
 // three ASCII dots, which can push an already-truncated draft a couple of
 // characters over its cap — truncating again afterward guarantees the cap
 // actually holds. Applied to both the AI and mock paths, since the prompt
@@ -22,12 +23,15 @@ function enforceMaxChars(text, maxChars) {
 // length for the active output style. Applied identically to the AI and
 // mock paths so a model slip-up (or the mock engine's own truncation
 // quirks) never reaches the UI.
-function finalizeDrafts(drafts, outputStyleId) {
-  const clean = sanitizeDrafts(drafts);
+function finalizeSingle(text, outputStyleId) {
   const maxChars = getOutputStyle(outputStyleId).maxChars;
+  return enforceMaxChars(stripBannedLanguage(sanitizeText(text)), maxChars);
+}
+
+function finalizeDrafts(drafts, outputStyleId) {
   const final = {};
-  for (const key of Object.keys(clean)) {
-    final[key] = enforceMaxChars(stripBannedLanguage(clean[key]), maxChars);
+  for (const key of Object.keys(drafts)) {
+    final[key] = finalizeSingle(drafts[key], outputStyleId);
   }
   return final;
 }
@@ -108,6 +112,34 @@ export async function generateDrafts(raw, persona, inputMode = 'auto', outputSty
       source: 'mock',
       error: err instanceof Error ? err.message : String(err),
       linkNotices: notices,
+    };
+  }
+}
+
+// Inline fine-tuner: applies one modifier ("Make Shorter", "Punchier",
+// "Add Data Point") to a single existing draft, in place — the other two
+// cards are untouched, and this never calls generateDraftsWithAI, only the
+// focused single-draft refine endpoint. Same graceful mock fallback as
+// full generation: missing key or any live failure falls back to a
+// mechanical heuristic rather than leaving the card unchanged with no
+// explanation.
+export async function refineDraft(text, modifierId, persona, outputStyle = 'balanced') {
+  const modifier = getDraftModifier(modifierId);
+  if (!modifier) throw new Error(`Unknown draft modifier: ${modifierId}`);
+
+  if (!isAiConfigured()) {
+    return { text: finalizeSingle(refineDraftMock(text, modifierId), outputStyle), source: 'mock' };
+  }
+
+  try {
+    const refined = await refineDraftWithAI(text, modifier.instruction, persona);
+    return { text: finalizeSingle(refined, outputStyle), source: 'ai' };
+  } catch (err) {
+    console.warn('Live AI refine failed, falling back to a mock heuristic:', err);
+    return {
+      text: finalizeSingle(refineDraftMock(text, modifierId), outputStyle),
+      source: 'mock',
+      error: err instanceof Error ? err.message : String(err),
     };
   }
 }

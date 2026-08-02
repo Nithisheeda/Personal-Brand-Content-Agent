@@ -147,7 +147,12 @@ runs newest-first, searchable by topic, each with **View** (restores the
 input, drafts, and output style into the main screen), **Copy** (all three
 drafts at once, labeled), and **Delete**.
 
-## Output style quick-switcher
+**Export** — three buttons next to the search box (`src/lib/exportHistory.js`)
+download the currently-filtered list (so a search narrows the export too) as
+Markdown, plain text, or CSV, each triggered as a real browser download via
+an object URL — no server round-trip.
+
+## Output style quick-switcher & custom presets
 
 The segmented control under the header title (`src/components/StyleSwitcher.jsx`,
 persisted as `engine1.outputStyle`) picks a "primary output style" —
@@ -160,6 +165,14 @@ the live AI path gets an extra system-prompt instruction block
 after sanitization, so a "…"-to-"..." expansion can't push a draft back over
 the cap — on both the AI and mock paths, since asking the model to self-
 limit isn't itself a guarantee.
+
+**+ New Preset** opens a small form (`src/components/PresetCreator.jsx`) to
+save your own: a name, a style directive (injected into the prompt exactly
+like a built-in's instruction), and an optional character cap. Saved to
+`localStorage` (`engine1.customOutputStyles`) and merged into the same
+switcher row as the built-ins — selectable, and deletable via the `×` on
+its chip, everywhere else in the app treating it identically to a built-in
+style (history entries, the mock-path cap, etc.).
 
 ## Platform character & word counts
 
@@ -181,6 +194,20 @@ Every draft card has two actions, sized as full touch targets on mobile:
   rather than doing nothing). Opens the native share sheet with the draft
   text; if the user cancels, nothing happens; if the call itself fails, it
   falls back to Copy and toasts "Share unavailable — copied instead."
+
+## Inline draft fine-tuner
+
+Each draft card has a chip bar (`src/lib/draftModifiers.js`) — **Make
+Shorter**, **Punchier**, **Add Data Point** — that sends a focused,
+single-draft iteration request (`refineDraft()` in `generateDrafts.js`,
+`refineDraftWithAI()` in `aiClient.js`) rather than regenerating all three
+takes. Only the card whose chip you tapped changes; the other two are
+completely untouched (verified: refining one card left the other two at
+their exact original length). Same graceful degradation as full
+generation — no key or a failed live call falls back to a mechanical
+heuristic in `mockDrafts.js` (`refineDraftMock`) instead of leaving the
+chip a no-op, and the result still passes through the same sanitize/
+banned-language/character-cap pipeline as everything else.
 
 ## Output sanitization
 

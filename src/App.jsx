@@ -6,7 +6,7 @@ import SettingsModal from './components/SettingsModal.jsx';
 import ToastStack from './components/ToastStack.jsx';
 import HistoryDrawer from './components/HistoryDrawer.jsx';
 import StyleSwitcher from './components/StyleSwitcher.jsx';
-import { generateDrafts } from './lib/generateDrafts.js';
+import { generateDrafts, refineDraft } from './lib/generateDrafts.js';
 import { useLocalStorage } from './hooks/useLocalStorage.js';
 import { useToast } from './hooks/useToast.js';
 import { loadHistory, saveHistoryEntry, deleteHistoryEntry } from './lib/history.js';
@@ -59,6 +59,18 @@ export default function App() {
 
   const updateDraft = (variant, value) => {
     setDrafts((prev) => ({ ...prev, [variant]: value }));
+  };
+
+  const handleRefineDraft = async (variant, modifierId) => {
+    const currentText = drafts[variant];
+    if (!currentText?.trim()) return;
+    try {
+      const { text, source, error } = await refineDraft(currentText, modifierId, persona, outputStyle);
+      updateDraft(variant, text);
+      showToast(source === 'ai' ? 'Draft refined' : `Draft refined (mock${error ? ' — AI unavailable' : ''})`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Refine failed');
+    }
   };
 
   const handleViewHistoryEntry = (entry) => {
@@ -161,7 +173,7 @@ export default function App() {
           </div>
         </div>
 
-        <StyleSwitcher value={outputStyle} onChange={setOutputStyle} />
+        <StyleSwitcher value={outputStyle} onChange={setOutputStyle} onToast={showToast} />
       </header>
 
       <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-2 lg:overflow-hidden">
@@ -191,18 +203,21 @@ export default function App() {
                 text={drafts.analytical}
                 onChange={(v) => updateDraft('analytical', v)}
                 onToast={showToast}
+                onRefine={(modifierId) => handleRefineDraft('analytical', modifierId)}
               />
               <DraftCard
                 variant="philosophical"
                 text={drafts.philosophical}
                 onChange={(v) => updateDraft('philosophical', v)}
                 onToast={showToast}
+                onRefine={(modifierId) => handleRefineDraft('philosophical', modifierId)}
               />
               <DraftCard
                 variant="punchy"
                 text={drafts.punchy}
                 onChange={(v) => updateDraft('punchy', v)}
                 onToast={showToast}
+                onRefine={(modifierId) => handleRefineDraft('punchy', modifierId)}
               />
             </div>
           ) : (
@@ -239,6 +254,7 @@ export default function App() {
         onView={handleViewHistoryEntry}
         onCopyEntry={handleCopyHistoryEntry}
         onDelete={handleDeleteHistoryEntry}
+        onToast={showToast}
       />
       <ToastStack toasts={toasts} />
     </div>
