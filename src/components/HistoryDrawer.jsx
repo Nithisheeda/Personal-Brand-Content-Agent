@@ -1,6 +1,29 @@
 import { useMemo, useState } from 'react';
 import { exportHistory } from '../lib/exportHistory.js';
 
+// Content Pipeline & Status Tagging: every entry carries a status
+// ('draft' | 'scheduled' | 'published') tracked directly in localStorage
+// (src/lib/history.js) — the filter chips below and each entry's inline
+// status control both read/write that same field.
+const STATUS_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'draft', label: 'Drafts' },
+  { id: 'scheduled', label: 'Scheduled' },
+  { id: 'published', label: 'Published' },
+];
+
+const STATUS_OPTIONS = [
+  { id: 'draft', label: 'Draft' },
+  { id: 'scheduled', label: 'Scheduled' },
+  { id: 'published', label: 'Published' },
+];
+
+const STATUS_TONE = {
+  draft: 'border-neutral-500/30 bg-neutral-500/10 text-neutral-400',
+  scheduled: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
+  published: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+};
+
 function formatRelativeTime(ts) {
   const diffMs = Date.now() - ts;
   const mins = Math.round(diffMs / 60000);
@@ -16,14 +39,27 @@ function formatRelativeTime(ts) {
 // Slide-over from the right (full-width sheet on mobile, fixed-width panel
 // on desktop). Kept mounted at all times so the translate-x transition can
 // run — visibility is `open`, not conditional rendering.
-export default function HistoryDrawer({ open, onClose, entries, onView, onCopyEntry, onDelete, onToast }) {
+export default function HistoryDrawer({ open, onClose, entries, onView, onCopyEntry, onDelete, onUpdateEntry, onToast }) {
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return entries;
-    return entries.filter((e) => e.topicPreview.toLowerCase().includes(q));
-  }, [entries, query]);
+    return entries.filter((e) => {
+      const matchesQuery = !q || e.topicPreview.toLowerCase().includes(q);
+      const matchesStatus = statusFilter === 'all' || (e.status || 'draft') === statusFilter;
+      return matchesQuery && matchesStatus;
+    });
+  }, [entries, query, statusFilter]);
+
+  const handleStatusChange = (entry, status) => {
+    onUpdateEntry?.(entry.id, { status });
+    onToast?.(`Marked ${status}`);
+  };
+
+  const handleScheduledDateChange = (entry, scheduledDate) => {
+    onUpdateEntry?.(entry.id, { scheduledDate });
+  };
 
   const handleExport = (format) => {
     const exported = exportHistory(filtered, format);
@@ -70,6 +106,25 @@ export default function HistoryDrawer({ open, onClose, entries, onView, onCopyEn
             placeholder="Search past topics…"
             className="w-full rounded-lg border border-white/10 bg-neutral-950/70 px-3 py-2.5 text-base text-neutral-100 outline-none transition placeholder:text-neutral-600 focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20 lg:text-sm"
           />
+
+          <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Filter by status">
+            {STATUS_FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="radio"
+                aria-checked={statusFilter === f.id}
+                onClick={() => setStatusFilter(f.id)}
+                className={`rounded-full border px-2.5 py-1.5 text-[11px] font-medium transition active:scale-95 ${
+                  statusFilter === f.id
+                    ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-300'
+                    : 'border-white/10 bg-white/[0.02] text-neutral-500 hover:border-white/20 hover:text-neutral-300'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
 
           <div className="flex items-center gap-1.5">
             <span className="shrink-0 text-[10px] font-medium uppercase tracking-wider text-neutral-600">
@@ -121,7 +176,33 @@ export default function HistoryDrawer({ open, onClose, entries, onView, onCopyEn
                         {entry.outputStyle}
                       </span>
                     )}
+                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${STATUS_TONE[entry.status || 'draft']}`}>
+                      {STATUS_OPTIONS.find((s) => s.id === (entry.status || 'draft'))?.label}
+                    </span>
                   </div>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {STATUS_OPTIONS.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => handleStatusChange(entry, s.id)}
+                        disabled={(entry.status || 'draft') === s.id}
+                        className="rounded-full border border-white/10 bg-white/[0.02] px-2 py-1 text-[10px] font-medium text-neutral-400 transition hover:border-white/20 hover:text-neutral-200 active:scale-95 disabled:cursor-not-allowed disabled:border-white/5 disabled:opacity-30"
+                      >
+                        Mark {s.label}
+                      </button>
+                    ))}
+                    {entry.status === 'scheduled' && (
+                      <input
+                        type="date"
+                        value={entry.scheduledDate || ''}
+                        onChange={(e) => handleScheduledDateChange(entry, e.target.value)}
+                        className="rounded-lg border border-white/10 bg-neutral-950/70 px-2 py-1 text-[10px] text-neutral-300 outline-none transition focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20"
+                      />
+                    )}
+                  </div>
+
                   <div className="mt-2 flex items-center gap-2">
                     <button
                       type="button"

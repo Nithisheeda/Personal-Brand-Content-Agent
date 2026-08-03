@@ -1,10 +1,18 @@
 import { parseInput } from './contentParser.js';
-import { generateMockDrafts, refineDraftMock, generateAlternativesMock } from './mockDrafts.js';
+import {
+  generateMockDrafts,
+  refineDraftMock,
+  generateAlternativesMock,
+  generateAngleMatrixMock,
+  generateThreadMock,
+} from './mockDrafts.js';
 import {
   generateDraftsWithAI,
   refineDraftWithAI,
   generateAlternativesWithAI,
   analyzeWritingStyleWithAI,
+  generateAngleMatrixWithAI,
+  generateThreadWithAI,
   isAiConfigured,
 } from './aiClient.js';
 import { parseUrl } from './parseUrl.js';
@@ -123,6 +131,37 @@ export async function generateDrafts(raw, persona, inputMode = 'auto', outputSty
   }
 }
 
+// Angle Matrix mode: same orchestration as generateDrafts() (link
+// enrichment, live-AI-with-mock-fallback) but produces three distinct
+// psychological angles on the same core idea — Story-Driven, Data/
+// Analytical, and Contrarian/Bold — instead of three analytical lenses.
+export async function generateAngleMatrix(raw, persona, inputMode = 'auto', outputStyle = 'balanced') {
+  const { segments } = parseInput(raw, inputMode);
+  const { aiSegments, mockSegments, notices } = await enrichLinkSegments(segments);
+  const mockRaw = mockSegments.map((s) => s.value).join('\n\n') || raw;
+
+  if (!isAiConfigured()) {
+    return {
+      drafts: finalizeDrafts(generateAngleMatrixMock(mockRaw, persona, outputStyle), outputStyle),
+      source: 'mock',
+      linkNotices: notices,
+    };
+  }
+
+  try {
+    const drafts = await generateAngleMatrixWithAI(aiSegments, persona, outputStyle);
+    return { drafts: finalizeDrafts(drafts, outputStyle), source: 'ai', linkNotices: notices };
+  } catch (err) {
+    console.warn('Live AI angle-matrix generation failed, falling back to mock templates:', err);
+    return {
+      drafts: finalizeDrafts(generateAngleMatrixMock(mockRaw, persona, outputStyle), outputStyle),
+      source: 'mock',
+      error: err instanceof Error ? err.message : String(err),
+      linkNotices: notices,
+    };
+  }
+}
+
 // Inline fine-tuner: applies one modifier ("Make Shorter", "Punchier",
 // "Add Data Point") to a single existing draft, in place — the other two
 // cards are untouched, and this never calls generateDraftsWithAI, only the
@@ -192,6 +231,36 @@ export async function analyzeWritingStyle(samples) {
     console.warn('Live AI style analysis failed, falling back to a local heuristic:', err);
     return {
       directive: analyzeWritingStyleMock(samples),
+      source: 'mock',
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+// A tweet's hard cap — enforced per-post, independent of the active output
+// style's cap (which applies to the source draft, not its atomized posts).
+const THREAD_TWEET_LIMIT = 280;
+
+// Smart Repurposing Engine ("Unpack into Thread"): atomizes one existing,
+// completed draft into a structured 3-5 post numbered thread without
+// touching the original card. Same graceful mock fallback as everything
+// else — missing key or a failed live call falls back to a mechanical
+// heuristic in mockDrafts.js (generateThreadMock) instead of leaving the
+// action a no-op.
+export async function generateThread(text, persona) {
+  const finalizePost = (post) => enforceMaxChars(stripBannedLanguage(sanitizeText(post)), THREAD_TWEET_LIMIT);
+
+  if (!isAiConfigured()) {
+    return { posts: generateThreadMock(text).map(finalizePost), source: 'mock' };
+  }
+
+  try {
+    const posts = await generateThreadWithAI(text, persona);
+    return { posts: posts.map(finalizePost), source: 'ai' };
+  } catch (err) {
+    console.warn('Live AI thread unpack failed, falling back to a mock heuristic:', err);
+    return {
+      posts: generateThreadMock(text).map(finalizePost),
       source: 'mock',
       error: err instanceof Error ? err.message : String(err),
     };

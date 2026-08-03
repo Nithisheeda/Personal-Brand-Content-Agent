@@ -137,6 +137,29 @@ The live AI path also runs with adaptive thinking at `effort: "high"`
 (up from a fast, thinking-disabled pass) — worth the extra latency for the
 analytical depth this is meant to produce.
 
+## Angle Matrix mode
+
+A **Mode** toggle in the Drop Zone (`src/components/DropZone.jsx`) switches
+between two generation modes, persisted as `engine1.genMode`:
+
+- **Standard Takes** (default) — the Analytical, Philosophical, and Punchy
+  Builder lenses described above.
+- **Angle Matrix** — the same source material filtered through three
+  distinct *psychological approaches to persuasion* instead: **Story-Driven**
+  (a concrete scene, a narrative arc, emotional stakes), **Data/Analytical**
+  (evidence, base rates, structural rigor, no anecdotes standing in for
+  data), and **Contrarian/Bold** (the unhedged, substantively minority
+  reading of the material). Each card carries a colored "Angle" badge in its
+  header so the mode is visually unmistakable from Standard Takes.
+
+Switching modes resets the current drafts (the two modes produce
+differently-shaped draft objects) and re-generating calls
+`generateAngleMatrix()` in `generateDrafts.js` — same live-AI-with-mock-
+fallback pipeline, sanitization, and banned-language stripping as everything
+else. History entries record which mode produced them (`genMode`) so
+**View** and **Copy** from the History Drawer restore the correct mode and
+labels.
+
 ## Generation history
 
 Every completed run — AI or mock — is auto-saved to `localStorage`
@@ -146,6 +169,19 @@ header: a slide-over drawer (`src/components/HistoryDrawer.jsx`) lists past
 runs newest-first, searchable by topic, each with **View** (restores the
 input, drafts, and output style into the main screen), **Copy** (all three
 drafts at once, labeled), and **Delete**.
+
+### Content pipeline & status tagging
+
+Every history entry also carries a pipeline **status** —`Draft`,
+`Scheduled`, or `Published` — defaulting to `Draft` on save, plus an
+optional scheduled date once marked `Scheduled`. Both live entirely in
+`localStorage` alongside the rest of the entry (`updateHistoryEntry()` in
+`history.js`); there's no server-side pipeline to sync. Each entry has
+inline "Mark Draft / Scheduled / Published" buttons, and marking
+`Scheduled` reveals a date picker. Filter chips at the top of the drawer
+(**All / Drafts / Scheduled / Published**) narrow the list — and the
+search box and status filter combine, so you can search *and* filter by
+pipeline stage at once.
 
 **Export** — three buttons next to the search box (`src/lib/exportHistory.js`)
 download the currently-filtered list (so a search narrows the export too) as
@@ -237,6 +273,21 @@ happens client-side (`src/lib/hookCta.js`) by replacing just the first or
 last paragraph block. Same mock fallback pattern as the rest of the app —
 `generateAlternativesMock()` in `mockDrafts.js` stands in when there's no
 key or a live call fails.
+
+## Smart Repurposing Engine (Unpack into Thread)
+
+Every draft card has an **Unpack Thread** button that atomizes just that
+draft into a structured, numbered 3-5 post X/Twitter thread — a
+decomposition, not a naive character-count split, so each post carries one
+distinct point and the thread builds on itself (`generateThread()` in
+`generateDrafts.js`, `generateThreadWithAI()` in `aiClient.js`, structured
+JSON output). Opens in a separate modal (`src/components/ThreadUnpackModal.jsx`)
+with a live char count per post (280-char hard cap enforced on every post,
+independent of the source draft's own output-style cap) and **Copy post** /
+**Copy Full Thread** actions — the original draft card is never modified.
+Mock fallback (`generateThreadMock()` in `mockDrafts.js`) packs sentences
+into a 3-5 post range using sentence-boundary splits (never mid-sentence)
+when there's no key or a live call fails.
 
 ## Writing Style Analyzer (voice matching)
 

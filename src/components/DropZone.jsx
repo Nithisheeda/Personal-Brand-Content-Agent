@@ -8,6 +8,11 @@ const MODES = [
   { id: 'voice', label: 'Voice Note' },
 ];
 
+const GEN_MODES = [
+  { id: 'standard', label: 'Standard Takes', description: 'Analytical, Philosophical, Punchy Builder' },
+  { id: 'angleMatrix', label: 'Angle Matrix', description: 'Story-Driven, Data/Analytical, Contrarian/Bold' },
+];
+
 function getSpeechRecognition() {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 }
@@ -20,6 +25,8 @@ export default function DropZone({
   onGenerate,
   isGenerating,
   linkNotices,
+  genMode,
+  onGenModeChange,
 }) {
   const charCount = value.length;
   const [isRecording, setIsRecording] = useState(false);
@@ -121,6 +128,29 @@ export default function DropZone({
           {isRecording ? 'Recording…' : 'Mic'}
         </button>
       </div>
+
+      {onGenModeChange && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Generation mode">
+          <span className="shrink-0 text-[10px] font-medium uppercase tracking-wider text-neutral-600">Mode</span>
+          {GEN_MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="radio"
+              aria-checked={genMode === m.id}
+              title={m.description}
+              onClick={() => onGenModeChange(m.id)}
+              className={`rounded-full border px-3 py-1.5 text-xs font-medium transition active:scale-95 lg:py-1 lg:text-[11px] ${
+                genMode === m.id
+                  ? 'border-indigo-400/50 bg-indigo-500/15 text-indigo-300'
+                  : 'border-white/10 bg-white/[0.02] text-neutral-500 hover:border-white/20 hover:text-neutral-300'
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <textarea
         value={value}

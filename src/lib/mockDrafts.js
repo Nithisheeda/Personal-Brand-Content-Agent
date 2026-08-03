@@ -75,6 +75,15 @@ function hookifyForTake(idea, take) {
   if (take === 'philosophical') {
     return `Calling ${subject} "${predicate}" misses the point. What it's really changing is how people trust and coordinate.`;
   }
+  if (take === 'story') {
+    return `Picture the moment ${subject} stopped being just "${predicate}" and started being the reason everything downstream changed.`;
+  }
+  if (take === 'data') {
+    return `Strip the framing: ${subject} being ${predicate} is a data point, not a verdict. Here's what the evidence underneath it actually supports.`;
+  }
+  if (take === 'contrarian') {
+    return `Everyone's calling ${subject} "${predicate}." That consensus is exactly why it's worth betting against.`;
+  }
   return `Forget that ${subject} is ${predicate}. The only question that matters: can you ship with it today.`;
 }
 
@@ -169,6 +178,96 @@ export function generatePunchyTake(raw, persona) {
   return lines.join('\n');
 }
 
+// Angle Matrix mode: the same core idea filtered through three
+// psychological approaches to persuasion instead of three analytical
+// lenses — narrative, evidence, and contrarian stance.
+export function generateStoryDrivenTake(raw, persona) {
+  const { idea, supporting } = extractCoreIdea(raw);
+  const lines = [];
+
+  lines.push(hookifyForTake(idea, 'story'));
+  lines.push('');
+  lines.push("Zoom out for a second — this is the kind of moment that only looks obvious in hindsight.");
+
+  if (supporting.length) {
+    lines.push('');
+    lines.push(truncate(supporting[0], 150));
+  }
+
+  lines.push('');
+  lines.push("The people living through it rarely called it a turning point at the time. That part only shows up later.");
+
+  if (persona.interests.includes('Philosophy')) {
+    lines.push('');
+    lines.push('Every era has a version of this story. This is ours.');
+  }
+
+  return lines.join('\n');
+}
+
+export function generateDataAnalyticalTake(raw, persona) {
+  const { idea, supporting } = extractCoreIdea(raw);
+  const lines = [];
+
+  lines.push(hookifyForTake(idea, 'data'));
+  lines.push('');
+  lines.push('What the evidence actually supports:');
+
+  if (supporting.length) {
+    supporting.slice(0, 2).forEach((s) => lines.push(`→ ${truncate(s, 100)}`));
+  } else {
+    lines.push('→ The base rate here matters more than the headline number.');
+    lines.push('→ Correlation and causation are doing very different jobs in this story.');
+  }
+
+  lines.push('');
+  lines.push("Until there's a controlled comparison, treat the conclusion as provisional.");
+
+  if (persona.mentalModels?.length) {
+    lines.push(`Running this through ${persona.mentalModels[0].toLowerCase()}.`);
+  }
+
+  return lines.join('\n');
+}
+
+export function generateContrarianBoldTake(raw, persona) {
+  const { idea, supporting } = extractCoreIdea(raw);
+  const lines = [];
+
+  lines.push(hookifyForTake(idea, 'contrarian'));
+  lines.push('');
+  lines.push('Say the unpopular version out loud:');
+
+  const points = supporting.length
+    ? supporting.slice(0, 2).map((s) => truncate(s, 90))
+    : ['The consensus take optimizes for being agreeable, not for being right.', 'Being early and being wrong look identical for the first six months.'];
+
+  points.forEach((p) => lines.push(`⚡ ${p}`));
+
+  lines.push('');
+  lines.push('Bet against the room. Check back in a year.');
+
+  if (persona.interests.includes('AI/Technology')) {
+    lines.push('#BuildInPublic');
+  }
+
+  return lines.join('\n');
+}
+
+export function generateAngleMatrixMock(raw, persona, outputStyleId = 'balanced') {
+  const style = getOutputStyle(outputStyleId);
+  const finalize = (text) => {
+    const clean = applyAntiPatterns(text, persona.antiPatterns);
+    return style.maxChars ? truncate(clean, style.maxChars) : clean;
+  };
+
+  return {
+    storyDriven: finalize(generateStoryDrivenTake(raw, persona)),
+    dataAnalytical: finalize(generateDataAnalyticalTake(raw, persona)),
+    contrarianBold: finalize(generateContrarianBoldTake(raw, persona)),
+  };
+}
+
 export function generateMockDrafts(raw, persona, outputStyleId = 'balanced') {
   const style = getOutputStyle(outputStyleId);
   const finalize = (text) => {
@@ -235,4 +334,73 @@ export function generateAlternativesMock(text, kind) {
     "Worth watching where this goes over the next two quarters, not just this news cycle.",
     "This is the kind of shift that looks small right up until it isn't.",
   ];
+}
+
+// Fallback for the Smart Repurposing Engine ("Unpack into Thread") when
+// there's no reasoning engine behind it — mechanically atomizes the draft
+// into 3-5 tweet-length posts by packing sentences up to a soft budget,
+// then merging/splitting to land in the required range. Not as coherent as
+// a live rewrite (no per-post hooks), but every post stays under the hard
+// cap and the original draft is never touched.
+export function generateThreadMock(text) {
+  const sentences = text
+    .split(/\n+/)
+    .flatMap((line) => line.split(/(?<=[.!?])\s+/))
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const posts = [];
+  let current = '';
+  for (const sentence of sentences) {
+    const candidate = current ? `${current} ${sentence}` : sentence;
+    if (candidate.length > 250 && current) {
+      posts.push(current);
+      current = sentence;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) posts.push(current);
+  if (!posts.length) posts.push(text);
+
+  // Too many posts: merge the tail into the last one, truncating if needed.
+  while (posts.length > 5) {
+    const last = posts.pop();
+    posts[posts.length - 1] = truncate(`${posts[posts.length - 1]} ${last}`, 270);
+  }
+
+  // Too few posts: split the longest one in two. Prefer splitting at a
+  // sentence boundary near its midpoint — cutting mid-sentence (a raw word
+  // split) reads broken, so that's only a last resort for a post that's
+  // genuinely one long sentence.
+  while (posts.length < 3 && posts.some((p) => p.split(' ').length > 6)) {
+    const idx = posts.reduce((maxI, p, i) => (p.length > posts[maxI].length ? i : maxI), 0);
+    const target = posts[idx];
+    const innerSentences = target.split(/(?<=[.!?])\s+/).filter(Boolean);
+
+    if (innerSentences.length > 1) {
+      let bestCut = 1;
+      let bestDiff = Infinity;
+      let acc = 0;
+      for (let i = 0; i < innerSentences.length - 1; i++) {
+        acc += innerSentences[i].length;
+        const diff = Math.abs(acc - target.length / 2);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestCut = i + 1;
+        }
+      }
+      const first = innerSentences.slice(0, bestCut).join(' ');
+      const second = innerSentences.slice(bestCut).join(' ');
+      posts.splice(idx, 1, first, second);
+    } else {
+      const words = target.split(' ');
+      const mid = Math.ceil(words.length / 2);
+      const first = words.slice(0, mid).join(' ');
+      const second = words.slice(mid).join(' ');
+      posts.splice(idx, 1, first, second);
+    }
+  }
+
+  return posts;
 }

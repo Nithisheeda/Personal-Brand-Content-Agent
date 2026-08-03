@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { DRAFT_MODIFIERS } from '../lib/draftModifiers.js';
 import { replaceHook, replaceCta } from '../lib/hookCta.js';
 import FeedPreviewModal from './FeedPreviewModal.jsx';
+import ThreadUnpackModal from './ThreadUnpackModal.jsx';
 
 const X_LIMIT = 280;
 
@@ -27,6 +28,34 @@ const STYLE_META = {
     dot: 'bg-amber-400',
     ring: 'ring-amber-500/20',
   },
+  // Angle Matrix mode (App.jsx GEN_MODES.angleMatrix) — same core idea,
+  // three psychological approaches to persuasion instead of three
+  // analytical lenses. The `badge` field renders a distinct "Angle" pill
+  // in the header so it's visually obvious this is a different mode.
+  storyDriven: {
+    label: 'Story-Driven',
+    description: 'Narrative-first — a scene, an arc, the human stakes',
+    accent: 'text-rose-300',
+    dot: 'bg-rose-400',
+    ring: 'ring-rose-500/20',
+    badge: 'Story-Driven Angle',
+  },
+  dataAnalytical: {
+    label: 'Data / Analytical',
+    description: 'Evidence-first — numbers, base rates, structured reasoning',
+    accent: 'text-sky-300',
+    dot: 'bg-sky-400',
+    ring: 'ring-sky-500/20',
+    badge: 'Data/Analytical Angle',
+  },
+  contrarianBold: {
+    label: 'Contrarian / Bold',
+    description: 'Challenges the consensus reading, unhedged',
+    accent: 'text-orange-300',
+    dot: 'bg-orange-400',
+    ring: 'ring-orange-500/20',
+    badge: 'Contrarian/Bold Angle',
+  },
 };
 
 const shareSupported = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
@@ -46,13 +75,17 @@ function getPlatformStatus(charCount) {
   return { label: 'Over limit', tone: 'red' };
 }
 
-export default function DraftCard({ variant, text, onChange, onToast, onRefine, onSwap }) {
+export default function DraftCard({ variant, text, onChange, onToast, onRefine, onSwap, onUnpack }) {
   const meta = STYLE_META[variant];
   const [copied, setCopied] = useState(false);
   const [refining, setRefining] = useState(null); // modifier id currently in flight, or null
   const [swapping, setSwapping] = useState(null); // 'hook' | 'cta' currently in flight, or null
   const [swapOptions, setSwapOptions] = useState(null); // { kind, alternatives } | null
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [threadOpen, setThreadOpen] = useState(false);
+  const [threadLoading, setThreadLoading] = useState(false);
+  const [threadPosts, setThreadPosts] = useState([]);
+  const [threadSource, setThreadSource] = useState(null);
 
   const charCount = text.length;
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
@@ -125,8 +158,27 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine, 
     setSwapOptions(null);
   };
 
+  const handleUnpack = async () => {
+    if (threadLoading || !text.trim()) return;
+    setThreadOpen(true);
+    setThreadLoading(true);
+    setThreadPosts([]);
+    setThreadSource(null);
+    try {
+      const result = await onUnpack?.();
+      setThreadPosts(result?.posts || []);
+      setThreadSource(result?.source);
+      if (result?.error) onToast?.('Thread generated (mock — AI unavailable)');
+    } catch (err) {
+      onToast?.(err instanceof Error ? err.message : 'Could not unpack thread');
+      setThreadOpen(false);
+    } finally {
+      setThreadLoading(false);
+    }
+  };
+
   return (
-    <div className={`flex h-full min-h-0 flex-col rounded-2xl border border-white/10 bg-neutral-900/60 shadow-xl shadow-black/20 ring-1 ${meta.ring}`}>
+    <div className={`flex h-full min-h-0 min-w-0 flex-col rounded-2xl border border-white/10 bg-neutral-900/60 shadow-xl shadow-black/20 ring-1 ${meta.ring}`}>
       <div className="flex shrink-0 items-start justify-between gap-2 border-b border-white/5 px-4 py-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -135,6 +187,13 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine, 
           </div>
           <p className="mt-0.5 truncate text-[11px] text-neutral-500">{meta.description}</p>
         </div>
+        {meta.badge && (
+          <span
+            className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${meta.accent} border-current/25 bg-current/10`}
+          >
+            {meta.badge}
+          </span>
+        )}
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-white/5 px-4 py-2">
@@ -228,6 +287,25 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine, 
 
         <div className="flex items-center gap-2">
           <button
+            onClick={handleUnpack}
+            disabled={threadLoading || !text.trim()}
+            title="Atomize this draft into a 3-5 post numbered thread"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-neutral-300 transition hover:border-white/20 hover:bg-white/[0.06] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 lg:py-1.5"
+          >
+            {threadLoading ? (
+              <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+              </svg>
+            ) : (
+              <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M4 4a2 2 0 00-2 2v1.5a.5.5 0 001 0V6a1 1 0 011-1h1.5a.5.5 0 000-1H4zM14.5 4a.5.5 0 000 1H16a1 1 0 011 1v1.5a.5.5 0 001 0V6a2 2 0 00-2-2h-1.5zM4 16.5a.5.5 0 00.5.5H6a.5.5 0 000-1H4.5a1 1 0 01-1-1v-1a.5.5 0 00-1 0V15a2 2 0 002 2v-.5zM17.5 14a.5.5 0 00-.5.5V15a1 1 0 01-1 1h-1.5a.5.5 0 000 1H16a2 2 0 002-2v-.5a.5.5 0 00-.5-.5zM7 8a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H8a1 1 0 01-1-1V8z" clipRule="evenodd" />
+              </svg>
+            )}
+            <span className="hidden sm:inline">Unpack Thread</span>
+          </button>
+
+          <button
             onClick={() => setPreviewOpen(true)}
             disabled={!text.trim()}
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-neutral-300 transition hover:border-white/20 hover:bg-white/[0.06] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 lg:py-1.5"
@@ -281,6 +359,14 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine, 
       </div>
 
       <FeedPreviewModal open={previewOpen} onClose={() => setPreviewOpen(false)} text={text} label={meta.label} />
+      <ThreadUnpackModal
+        open={threadOpen}
+        onClose={() => setThreadOpen(false)}
+        posts={threadPosts}
+        loading={threadLoading}
+        source={threadSource}
+        onToast={onToast}
+      />
     </div>
   );
 }

@@ -132,6 +132,106 @@ ${style.promptInstruction ? `\n===== ACTIVE OUTPUT STYLE =====\n\n${style.prompt
 Respond only with the three drafts in the required structured format.`;
 }
 
+const ANGLE_MATRIX_SCHEMA = {
+  type: 'object',
+  properties: {
+    storyDriven: { type: 'string' },
+    dataAnalytical: { type: 'string' },
+    contrarianBold: { type: 'string' },
+  },
+  required: ['storyDriven', 'dataAnalytical', 'contrarianBold'],
+  additionalProperties: false,
+};
+
+// Angle Matrix mode: instead of three analytical lenses on the same idea
+// (buildSystemPrompt's RULE 3), this produces the same core idea filtered
+// through three distinct psychological approaches to persuasion. Shares
+// RULE 1/2/4 and the format rules verbatim with the standard prompt —
+// only RULE 3 and the schema differ.
+function buildAngleMatrixSystemPrompt(persona, outputStyleId) {
+  const antiPatterns = persona.antiPatterns?.trim();
+  const style = getOutputStyle(outputStyleId);
+
+  return `You are a ghostwriter for one specific person's personal brand on X/LinkedIn. Never break character, never mention that you are an AI.
+
+PERSONA (write as this person, in first person):
+- Emotional intelligence: high — notices the human stakes behind facts, never condescending, never preachy.
+- Core interests & topics: ${persona.interests.join(', ') || 'none declared — infer from the source material'}
+- Voice & tone drivers: ${persona.tones.join(', ') || 'none declared — default to concise and analytical'}
+- Mental models / beliefs this person reasons through: ${persona.mentalModels.join(', ') || 'none declared'}
+
+Every draft must be filtered through the mental models and tone drivers above — they are not background flavor, they are the lens.
+
+===== RULE 1: NO SUMMARIZATION, EVERY DRAFT OPENS WITH A HOOK =====
+
+The dropped knowledge is raw material, not a script to restate. Never open a draft by defining, describing, or summarizing what the source is. The reader already has context or doesn't need it recapped — they need to know why they should keep reading.
+
+BANNED as an opening line, in any draft: a dictionary-style definition, a meta-summary of the source ("In this article..."), or a flat factual restatement with no angle.
+
+===== RULE 2: THE "SO WHAT?" ANGLE — 80% IMPLICATION, 20% FACT =====
+
+Spend at most ~20% of each draft re-grounding the reader in what the source actually says. Spend the remaining ~80% on what it actually means.
+
+===== RULE 3: THREE DISTINCT PSYCHOLOGICAL ANGLES, NOT THREE TONES (ANGLE MATRIX MODE) =====
+
+This is Angle Matrix mode: produce the SAME core idea filtered through three fundamentally different psychological approaches to persuasion, not three analytical lenses:
+
+1. "storyDriven" — Story-Driven. Open on a concrete scene: a specific moment, a person, or "you" placed inside the situation. Build a narrative arc — setup, turn, payoff — even in a short post. Emotion and stakes carry the argument, not statistics.
+2. "dataAnalytical" — Data/Analytical. Lead with evidence, a number, a comparison, or a structural breakdown. Persuade through rigor: base rates, mechanisms, what the evidence does and doesn't support. No anecdotes standing in for data.
+3. "contrarianBold" — Contrarian/Bold. State the minority or unpopular reading of the material as fact, directly against the obvious consensus take. Confident, unhedged, willing to be provably wrong later. Never contrarian for its own sake — the disagreement must be substantive.
+
+If two drafts could be swapped between headers and still make sense, they're not differentiated enough — rewrite.
+
+===== RULE 4: BANNED LANGUAGE =====
+
+Never use any of these words or phrases, in any draft, in any form: ${BANNED_LANGUAGE_PROMPT_BLOCK}.
+No corporate buzzwords. No generic AI essay transitions. No closing engagement-bait ("thoughts?", "agree?", asking the reader to comment/like/share/follow). An opening provocative question is encouraged; a closing filler question is not.
+${antiPatterns ? `\nHARD CONSTRAINTS from the user, never violate these under any circumstance: ${antiPatterns}\n` : ''}
+${style.promptInstruction ? `\n===== ACTIVE OUTPUT STYLE =====\n\n${style.promptInstruction}\n` : ''}
+===== FORMAT RULES =====
+- Each draft must be able to stand alone as a finished post — no placeholders, no "[insert X here]".
+- Target roughly 200–500 characters each so they fit comfortably within X's 280-character-aware editing flow (the user will trim further) — err toward shorter and punchier rather than longer.
+- Do not repeat the same opening line or sentence structure across all three drafts — they should feel like different people would never confuse them for each other, even though they share a source.
+- No hashtag spam — at most one or two hashtags, only in the contrarianBold take, only if they add real discoverability.
+- No emoji unless the source material is itself playful.
+- Never fabricate facts, statistics, or quotes that are not present in or reasonably inferable from the dropped knowledge.
+- Use plain straight quotes (' and ") and standard ASCII punctuation — no smart/curly quotes.
+
+Respond only with the three drafts in the required structured format.`;
+}
+
+// Calls the live Anthropic API for Angle Matrix mode and returns
+// { storyDriven, dataAnalytical, contrarianBold }. Throws on any failure —
+// callers fall back to generateAngleMatrixMock() in mockDrafts.js.
+export async function generateAngleMatrixWithAI(segments, persona, outputStyleId = 'balanced') {
+  const anthropic = getClient();
+
+  const response = await anthropic.messages.create({
+    model: MODEL,
+    max_tokens: 4096,
+    thinking: { type: 'adaptive' },
+    output_config: {
+      effort: 'high',
+      format: { type: 'json_schema', schema: ANGLE_MATRIX_SCHEMA },
+    },
+    system: buildAngleMatrixSystemPrompt(persona, outputStyleId),
+    messages: [{ role: 'user', content: buildUserPrompt(segments) }],
+  });
+
+  if (response.stop_reason === 'refusal') {
+    throw new Error('The model declined to generate an angle matrix for this input.');
+  }
+
+  const textBlock = response.content.find((b) => b.type === 'text');
+  if (!textBlock) throw new Error('No text content returned from the model.');
+
+  const parsed = JSON.parse(textBlock.text);
+  if (!parsed.storyDriven || !parsed.dataAnalytical || !parsed.contrarianBold) {
+    throw new Error('Model response was missing one or more angle-matrix drafts.');
+  }
+  return parsed;
+}
+
 function buildUserPrompt(segments) {
   const lines = segments.map((s) => {
     const label = s.type === 'link' ? 'LINK' : s.type === 'voice' ? 'VOICE NOTE (transcribed)' : 'NOTE';
@@ -339,4 +439,74 @@ export async function refineDraftWithAI(text, modifierInstruction, persona) {
   if (!textBlock || !textBlock.text.trim()) throw new Error('No text content returned from the model.');
 
   return textBlock.text.trim();
+}
+
+const THREAD_SCHEMA = {
+  type: 'object',
+  properties: {
+    posts: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 5 },
+  },
+  required: ['posts'],
+  additionalProperties: false,
+};
+
+// Smart Repurposing Engine ("Unpack into Thread"): atomizes one existing
+// draft into a structured, numbered thread — not a summary of the draft,
+// a decomposition of it into standalone posts that build on each other.
+function buildThreadSystemPrompt(persona) {
+  const antiPatterns = persona.antiPatterns?.trim();
+
+  return `You are a ghostwriter for one specific person's personal brand, in this person's established voice. You are given one existing, finished post and asked to atomize it into a numbered thread of 3 to 5 posts for X/Twitter — not summarize it, decompose it so each post carries one clear idea and the thread as a whole builds on itself.
+
+VOICE (preserve this):
+- Voice & tone drivers: ${persona.tones.join(', ') || 'concise and analytical'}
+- Mental models / beliefs this person reasons through: ${persona.mentalModels.join(', ') || 'none declared'}
+${antiPatterns ? `- HARD CONSTRAINTS from the user, never violate these: ${antiPatterns}` : ''}
+
+Rules:
+- Produce 3 to 5 posts, never fewer or more.
+- The first post must stand alone as a hook — it should work as a preview of the whole thread, not just "a thread:".
+- Each subsequent post develops one distinct point from the original draft — don't just chop the original text at sentence boundaries.
+- Each post must fit in 270 characters or fewer on its own, since a "n/N" counter will be appended after generation.
+- Never fabricate facts, statistics, or quotes not present in or reasonably inferable from the original draft.
+- Never repeat the exact same sentence across two posts.
+
+Never use any of these words or phrases, in any form: ${BANNED_LANGUAGE_PROMPT_BLOCK}.
+
+Respond only with the posts in the required structured format.`;
+}
+
+function buildThreadUserPrompt(text) {
+  return `Existing draft to atomize into a thread:\n\n${text}\n\nProduce the numbered thread now.`;
+}
+
+// Returns an array of 3-5 post strings. Throws on any failure — callers
+// fall back to generateThreadMock() in mockDrafts.js.
+export async function generateThreadWithAI(text, persona) {
+  const anthropic = getClient();
+
+  const response = await anthropic.messages.create({
+    model: MODEL,
+    max_tokens: 2048,
+    thinking: { type: 'adaptive' },
+    output_config: {
+      effort: 'medium',
+      format: { type: 'json_schema', schema: THREAD_SCHEMA },
+    },
+    system: buildThreadSystemPrompt(persona),
+    messages: [{ role: 'user', content: buildThreadUserPrompt(text) }],
+  });
+
+  if (response.stop_reason === 'refusal') {
+    throw new Error('The model declined to unpack this draft into a thread.');
+  }
+
+  const textBlock = response.content.find((b) => b.type === 'text');
+  if (!textBlock) throw new Error('No text content returned from the model.');
+
+  const parsed = JSON.parse(textBlock.text);
+  if (!Array.isArray(parsed.posts) || parsed.posts.length < 3 || parsed.posts.length > 5) {
+    throw new Error('Model response did not contain a 3-5 post thread.');
+  }
+  return parsed.posts;
 }

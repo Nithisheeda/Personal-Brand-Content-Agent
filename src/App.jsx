@@ -6,10 +6,10 @@ import SettingsModal from './components/SettingsModal.jsx';
 import ToastStack from './components/ToastStack.jsx';
 import HistoryDrawer from './components/HistoryDrawer.jsx';
 import StyleSwitcher from './components/StyleSwitcher.jsx';
-import { generateDrafts, refineDraft, generateAlternatives } from './lib/generateDrafts.js';
+import { generateDrafts, refineDraft, generateAlternatives, generateAngleMatrix, generateThread } from './lib/generateDrafts.js';
 import { useLocalStorage } from './hooks/useLocalStorage.js';
 import { useToast } from './hooks/useToast.js';
-import { loadHistory, saveHistoryEntry, deleteHistoryEntry } from './lib/history.js';
+import { loadHistory, saveHistoryEntry, deleteHistoryEntry, updateHistoryEntry } from './lib/history.js';
 
 const DEFAULT_PERSONA = {
   interests: ['AI/Technology', 'Philosophy', 'Business Case Studies'],
@@ -18,14 +18,32 @@ const DEFAULT_PERSONA = {
   antiPatterns: `no jargon, no "In today's world...", no engagement bait`,
 };
 
-const EMPTY_DRAFTS = { analytical: '', philosophical: '', punchy: '' };
+// Two generation modes, each producing a different trio of takes on the
+// same source material. `keys` drives which draft cards render and which
+// localStorage/history object shape is in play; `labels` is only used for
+// combined-copy formatting (HistoryDrawer "Copy" action).
+const GEN_MODES = {
+  standard: {
+    keys: ['analytical', 'philosophical', 'punchy'],
+    labels: { analytical: 'Analytical', philosophical: 'Philosophical', punchy: 'Punchy Builder' },
+  },
+  angleMatrix: {
+    keys: ['storyDriven', 'dataAnalytical', 'contrarianBold'],
+    labels: { storyDriven: 'Story-Driven', dataAnalytical: 'Data/Analytical', contrarianBold: 'Contrarian/Bold' },
+  },
+};
+
+function emptyDraftsFor(mode) {
+  return Object.fromEntries(GEN_MODES[mode].keys.map((k) => [k, '']));
+}
 
 export default function App() {
   const [input, setInput] = useState('');
   const [inputMode, setInputMode] = useLocalStorage('engine1.inputMode', 'auto');
   const [persona, setPersona] = useLocalStorage('engine1.persona', DEFAULT_PERSONA);
   const [personaOpen, setPersonaOpen] = useState(false);
-  const [drafts, setDrafts] = useState(EMPTY_DRAFTS);
+  const [genMode, setGenMode] = useLocalStorage('engine1.genMode', 'standard');
+  const [drafts, setDrafts] = useState(() => emptyDraftsFor(genMode));
   const [isGenerating, setIsGenerating] = useState(false);
   const [hasGenerated, setHasGenerated] = useState(false);
   const [genStatus, setGenStatus] = useState(null); // { source: 'ai' | 'mock', error?: string }
@@ -40,7 +58,8 @@ export default function App() {
     if (!input.trim()) return;
     setIsGenerating(true);
     try {
-      const { drafts: result, source, error, linkNotices: notices } = await generateDrafts(
+      const generator = genMode === 'angleMatrix' ? generateAngleMatrix : generateDrafts;
+      const { drafts: result, source, error, linkNotices: notices } = await generator(
         input,
         persona,
         inputMode,
@@ -50,11 +69,19 @@ export default function App() {
       setGenStatus({ source, error });
       setLinkNotices(notices || []);
       setHasGenerated(true);
-      saveHistoryEntry({ input, persona, outputStyle, drafts: result, source });
+      saveHistoryEntry({ input, persona, outputStyle, drafts: result, source, genMode });
       setHistory(loadHistory());
     } finally {
       setIsGenerating(false);
     }
+  };
+
+  const handleGenModeChange = (mode) => {
+    if (mode === genMode) return;
+    setGenMode(mode);
+    setDrafts(emptyDraftsFor(mode));
+    setHasGenerated(false);
+    setGenStatus(null);
   };
 
   const updateDraft = (variant, value) => {
@@ -87,8 +114,21 @@ export default function App() {
     }
   };
 
+  const handleUnpackThread = async (variant) => {
+    const currentText = drafts[variant];
+    if (!currentText?.trim()) return { posts: [] };
+    try {
+      return await generateThread(currentText, persona);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not unpack thread');
+      return { posts: [] };
+    }
+  };
+
   const handleViewHistoryEntry = (entry) => {
+    const mode = entry.genMode || 'standard';
     setInput(entry.input);
+    setGenMode(mode);
     setDrafts(entry.drafts);
     setGenStatus({ source: entry.source });
     setLinkNotices([]);
@@ -104,12 +144,17 @@ export default function App() {
     showToast('Removed from history');
   };
 
+  const handleUpdateHistoryEntry = (id, patch) => {
+    updateHistoryEntry(id, patch);
+    setHistory(loadHistory());
+  };
+
   const handleCopyHistoryEntry = async (entry) => {
-    const combined = [
-      `Analytical:\n${entry.drafts.analytical}`,
-      `Philosophical:\n${entry.drafts.philosophical}`,
-      `Punchy Builder:\n${entry.drafts.punchy}`,
-    ].join('\n\n---\n\n');
+    const mode = entry.genMode || 'standard';
+    const labels = GEN_MODES[mode].labels;
+    const combined = GEN_MODES[mode].keys
+      .map((key) => `${labels[key]}:\n${entry.drafts[key]}`)
+      .join('\n\n---\n\n');
     try {
       await navigator.clipboard.writeText(combined);
     } catch {
@@ -206,36 +251,26 @@ export default function App() {
             onGenerate={handleGenerate}
             isGenerating={isGenerating}
             linkNotices={linkNotices}
+            genMode={genMode}
+            onGenModeChange={handleGenModeChange}
           />
         </div>
 
         <div className={`flex flex-col lg:min-h-0 ${hasGenerated ? 'min-h-[900px]' : 'min-h-[420px]'}`}>
           {hasGenerated ? (
-            <div className="grid min-h-0 flex-1 grid-rows-3 gap-3">
-              <DraftCard
-                variant="analytical"
-                text={drafts.analytical}
-                onChange={(v) => updateDraft('analytical', v)}
-                onToast={showToast}
-                onRefine={(modifierId) => handleRefineDraft('analytical', modifierId)}
-                onSwap={(kind) => handleSwapRequest('analytical', kind)}
-              />
-              <DraftCard
-                variant="philosophical"
-                text={drafts.philosophical}
-                onChange={(v) => updateDraft('philosophical', v)}
-                onToast={showToast}
-                onRefine={(modifierId) => handleRefineDraft('philosophical', modifierId)}
-                onSwap={(kind) => handleSwapRequest('philosophical', kind)}
-              />
-              <DraftCard
-                variant="punchy"
-                text={drafts.punchy}
-                onChange={(v) => updateDraft('punchy', v)}
-                onToast={showToast}
-                onRefine={(modifierId) => handleRefineDraft('punchy', modifierId)}
-                onSwap={(kind) => handleSwapRequest('punchy', kind)}
-              />
+            <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-3 gap-3">
+              {GEN_MODES[genMode].keys.map((variant) => (
+                <DraftCard
+                  key={variant}
+                  variant={variant}
+                  text={drafts[variant]}
+                  onChange={(v) => updateDraft(variant, v)}
+                  onToast={showToast}
+                  onRefine={(modifierId) => handleRefineDraft(variant, modifierId)}
+                  onSwap={(kind) => handleSwapRequest(variant, kind)}
+                  onUnpack={() => handleUnpackThread(variant)}
+                />
+              ))}
             </div>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.015] px-6 py-10 text-center">
@@ -246,7 +281,9 @@ export default function App() {
               </div>
               <p className="text-sm font-medium text-neutral-300">No drafts yet</p>
               <p className="mt-1 max-w-sm text-xs text-neutral-500">
-                Drop your knowledge in and hit "Generate 3 Drafts" to see the Analytical, Philosophical, and Punchy Builder takes.
+                {genMode === 'angleMatrix'
+                  ? 'Drop your knowledge in and hit "Generate 3 Drafts" to see the Story-Driven, Data/Analytical, and Contrarian/Bold angles.'
+                  : 'Drop your knowledge in and hit "Generate 3 Drafts" to see the Analytical, Philosophical, and Punchy Builder takes.'}
               </p>
             </div>
           )}
@@ -271,6 +308,7 @@ export default function App() {
         onView={handleViewHistoryEntry}
         onCopyEntry={handleCopyHistoryEntry}
         onDelete={handleDeleteHistoryEntry}
+        onUpdateEntry={handleUpdateHistoryEntry}
         onToast={showToast}
       />
       <ToastStack toasts={toasts} />

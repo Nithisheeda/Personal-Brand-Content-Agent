@@ -32,7 +32,7 @@ export function loadHistory() {
   return readAll().sort((a, b) => b.timestamp - a.timestamp);
 }
 
-export function saveHistoryEntry({ input, persona, outputStyle, drafts, source }) {
+export function saveHistoryEntry({ input, persona, outputStyle, drafts, source, genMode }) {
   const entries = readAll();
   const entry = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -43,6 +43,13 @@ export function saveHistoryEntry({ input, persona, outputStyle, drafts, source }
     outputStyle,
     drafts,
     source,
+    genMode: genMode || 'standard',
+    // Content Pipeline & Status Tagging: every entry starts life as a
+    // draft; the History Drawer lets it move to 'scheduled' (with an
+    // optional date) or 'published' as the piece moves through the
+    // pipeline, entirely in localStorage.
+    status: 'draft',
+    scheduledDate: '',
   };
   writeAll([entry, ...entries].slice(0, MAX_ENTRIES));
   return entry;
@@ -50,6 +57,18 @@ export function saveHistoryEntry({ input, persona, outputStyle, drafts, source }
 
 export function deleteHistoryEntry(id) {
   writeAll(readAll().filter((e) => e.id !== id));
+}
+
+// Patches a single entry (status, scheduledDate, ...) in place — used by
+// the History Drawer's pipeline controls. Entries saved before this
+// feature existed don't have a `status` field; readAll() callers treat a
+// missing status as 'draft' rather than backfilling it here.
+export function updateHistoryEntry(id, patch) {
+  const entries = readAll();
+  const idx = entries.findIndex((e) => e.id === id);
+  if (idx === -1) return;
+  entries[idx] = { ...entries[idx], ...patch };
+  writeAll(entries);
 }
 
 export function clearHistory() {
