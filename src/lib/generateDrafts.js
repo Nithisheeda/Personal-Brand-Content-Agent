@@ -5,6 +5,7 @@ import {
   generateAlternativesMock,
   generateAngleMatrixMock,
   generateThreadMock,
+  generateImagePromptMock,
 } from './mockDrafts.js';
 import {
   generateDraftsWithAI,
@@ -13,6 +14,7 @@ import {
   analyzeWritingStyleWithAI,
   generateAngleMatrixWithAI,
   generateThreadWithAI,
+  generateImagePromptWithAI,
   isAiConfigured,
 } from './aiClient.js';
 import { parseUrl } from './parseUrl.js';
@@ -261,6 +263,30 @@ export async function generateThread(text, persona) {
     console.warn('Live AI thread unpack failed, falling back to a mock heuristic:', err);
     return {
       posts: generateThreadMock(text).map(finalizePost),
+      source: 'mock',
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+// Visual Asset & Graphic Prompt Generator ("Generate Image Prompt"):
+// produces one tailored, high-concept visual prompt matching a draft's
+// core hook, for Midjourney/DALL-E/Canva. Only sanitizes (no
+// banned-language stripping — a legitimate image-generation term like
+// "seamless" shouldn't be stripped from a visual brief the way it would
+// from a written post). Same graceful mock fallback as everything else.
+export async function generateImagePrompt(text, persona) {
+  if (!isAiConfigured()) {
+    return { prompt: sanitizeText(generateImagePromptMock(text)), source: 'mock' };
+  }
+
+  try {
+    const prompt = await generateImagePromptWithAI(text, persona);
+    return { prompt: sanitizeText(prompt), source: 'ai' };
+  } catch (err) {
+    console.warn('Live AI image prompt generation failed, falling back to a mock heuristic:', err);
+    return {
+      prompt: sanitizeText(generateImagePromptMock(text)),
       source: 'mock',
       error: err instanceof Error ? err.message : String(err),
     };

@@ -510,3 +510,59 @@ export async function generateThreadWithAI(text, persona) {
   }
   return parsed.posts;
 }
+
+const IMAGE_PROMPT_SCHEMA = {
+  type: 'object',
+  properties: {
+    imagePrompt: { type: 'string' },
+  },
+  required: ['imagePrompt'],
+  additionalProperties: false,
+};
+
+// Visual Asset & Graphic Prompt Generator: given one finished draft,
+// produces a single tailored, high-concept visual prompt matching its core
+// hook — ready to paste directly into Midjourney/DALL-E, or usable as a
+// Canva design brief.
+const IMAGE_PROMPT_SYSTEM_PROMPT = `You are a visual concept artist who translates written social posts into a single, high-concept image-generation prompt. You will be given one finished post and asked for ONE tailored visual prompt that captures its core hook or idea — not a literal illustration of every sentence, a single strong visual metaphor for the central claim.
+
+The prompt must:
+- Be usable as-is, pasted directly into Midjourney or DALL-E, OR interpreted as a Canva design brief — describe subject, composition, mood, lighting, and color palette, not camera settings or technical AI-art parameters (no "--ar", "--v", weights, etc.).
+- Contain no readable text, logos, or brand names in the described image.
+- Be a single dense paragraph, 2-4 sentences, with no preamble, no options, no explanation of your reasoning.
+- Match the tone of the post: an analytical/data-driven post should suggest a more structural, geometric visual; a narrative/human post should suggest a more scene-based, emotional visual; a bold/contrarian post should suggest a more stark, high-contrast visual.
+
+Respond only in the required structured format.`;
+
+function buildImagePromptUserPrompt(text) {
+  return `Finished post:\n\n${text}\n\nGenerate one tailored visual prompt for it now.`;
+}
+
+// Returns a single prompt string. Throws on any failure — callers fall
+// back to generateImagePromptMock() in mockDrafts.js.
+export async function generateImagePromptWithAI(text) {
+  const anthropic = getClient();
+
+  const response = await anthropic.messages.create({
+    model: MODEL,
+    max_tokens: 1024,
+    thinking: { type: 'adaptive' },
+    output_config: {
+      effort: 'medium',
+      format: { type: 'json_schema', schema: IMAGE_PROMPT_SCHEMA },
+    },
+    system: IMAGE_PROMPT_SYSTEM_PROMPT,
+    messages: [{ role: 'user', content: buildImagePromptUserPrompt(text) }],
+  });
+
+  if (response.stop_reason === 'refusal') {
+    throw new Error('The model declined to generate an image prompt for this draft.');
+  }
+
+  const textBlock = response.content.find((b) => b.type === 'text');
+  if (!textBlock) throw new Error('No text content returned from the model.');
+
+  const parsed = JSON.parse(textBlock.text);
+  if (!parsed.imagePrompt?.trim()) throw new Error('Model response was missing an image prompt.');
+  return parsed.imagePrompt.trim();
+}

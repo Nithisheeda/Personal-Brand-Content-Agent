@@ -404,3 +404,15 @@ export function generateThreadMock(text) {
 
   return posts;
 }
+
+// Fallback for the Visual Asset & Graphic Prompt Generator when there's no
+// reasoning engine behind it — a templated, high-concept visual prompt
+// built around the draft's opening hook, generic enough to still be usable
+// in Midjourney/DALL-E/Canva without hallucinating specifics the mock
+// engine can't reason about.
+export function generateImagePromptMock(text) {
+  const firstBlock = (text.split(/\n\n+/)[0] || text).replace(/\s+/g, ' ').trim();
+  const short = truncate(firstBlock, 140);
+
+  return `A high-concept editorial illustration visualizing this idea: "${short}" — minimalist composition, single bold focal metaphor, generous negative space, muted indigo-and-charcoal palette, soft studio lighting, no text or logos in frame. Style reference: modern tech-editorial cover art, in the spirit of a Bloomberg Businessweek or MIT Technology Review illustration. Square or 16:9 crop, clean enough to work as a LinkedIn/X header graphic or Canva template background.`;
+}

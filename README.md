@@ -301,6 +301,63 @@ local heuristic (`src/lib/styleAnalyzer.js`, measuring sentence-length mean/
 variance, contraction and question-mark usage, average word length) when
 there's no key or the live call fails, so the feature never dead-ends.
 
+## Webhook direct publish & scheduling integration
+
+Settings has an optional **Publish Webhook URL** field (`src/lib/webhook.js`,
+`localStorage` key `engine1.webhookUrl`) — same isolation pattern as the API
+key: written straight to this browser's storage, read fresh on every send,
+never bundled or sent anywhere but the endpoint you configure. Point it at a
+Zapier/Make/n8n catch-hook or your own publishing pipeline.
+
+Every draft card and every History Drawer entry has a **Webhook** button.
+Tapping it `POST`s a JSON payload —
+
+```json
+{ "draftText": "...", "persona": { ... }, "status": "draft", "platform": "x-twitter" }
+```
+
+— to the configured URL, with a success/failure toast. A card send uses
+just that card's text and `status: "draft"`; a History entry send combines
+all three of its drafts (labeled, like the "Copy" action) and uses that
+entry's actual pipeline `status` (Draft/Scheduled/Published). With no URL
+configured, the button surfaces a clear "add one in Settings" toast instead
+of failing silently.
+
+## Algorithmic engagement & hook scorecard
+
+Every draft card shows a live, purely client-side **Score** badge (0-100,
+`src/lib/engagementScore.js`) recalculated on every keystroke — no AI call,
+no network round-trip. It's a weighted sum of four components:
+
+- **Hook Clarity** (30 pts) — rewards a first sentence in a roughly 20-110
+  character sweet spot; too short to carry a claim or too long to read in
+  one breath both cost points.
+- **Readability** (30 pts) — a simplified Flesch Reading Ease pass over
+  sentence length and syllable density.
+- **Spacing** (20 pts) — rewards scannable paragraph breaks on longer
+  drafts; a wall of text or excessive fragmentation both lose points.
+- **Buzzword Penalty** (20 pts, starts full) — subtracts per hit against
+  the same banned-phrase/engagement-bait lists (`writingRules.js`) the
+  generators are already prompted to avoid.
+
+Tapping the badge opens an inline breakdown panel (points and a one-line
+note per component) between the textarea and the action row — the same
+push-the-layout pattern used by Swap Hook/CTA's alternative picker, so it
+never floats over other UI regardless of which row the card is in.
+
+## Visual asset & graphic prompt generator
+
+Every draft card has a **Image Prompt** button that generates one tailored,
+high-concept visual prompt matching that draft's core hook —
+`generateImagePrompt()` in `generateDrafts.js`, `generateImagePromptWithAI()`
+in `aiClient.js` (structured JSON output). Ready to paste directly into
+Midjourney or DALL-E, or read as a Canva design brief: subject, composition,
+mood, and color palette, no AI-art technical flags and no readable text/
+logos described in-frame. Shown in `src/components/ImagePromptModal.jsx`
+with a Copy button. Mock fallback (`generateImagePromptMock()` in
+`mockDrafts.js`) builds a templated prompt from the draft's opening hook
+when there's no key or a live call fails.
+
 ## Output sanitization
 
 Generated text is run through `src/lib/sanitize.js` before it reaches the UI,

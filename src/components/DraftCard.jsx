@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { DRAFT_MODIFIERS } from '../lib/draftModifiers.js';
 import { replaceHook, replaceCta } from '../lib/hookCta.js';
+import { scoreEngagement } from '../lib/engagementScore.js';
 import FeedPreviewModal from './FeedPreviewModal.jsx';
 import ThreadUnpackModal from './ThreadUnpackModal.jsx';
+import ImagePromptModal from './ImagePromptModal.jsx';
 
 const X_LIMIT = 280;
 
@@ -75,7 +77,13 @@ function getPlatformStatus(charCount) {
   return { label: 'Over limit', tone: 'red' };
 }
 
-export default function DraftCard({ variant, text, onChange, onToast, onRefine, onSwap, onUnpack }) {
+function getScoreTone(score) {
+  if (score >= 70) return 'emerald';
+  if (score >= 40) return 'amber';
+  return 'red';
+}
+
+export default function DraftCard({ variant, text, onChange, onToast, onRefine, onSwap, onUnpack, onSendWebhook, onGenerateImagePrompt }) {
   const meta = STYLE_META[variant];
   const [copied, setCopied] = useState(false);
   const [refining, setRefining] = useState(null); // modifier id currently in flight, or null
@@ -86,11 +94,19 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine, 
   const [threadLoading, setThreadLoading] = useState(false);
   const [threadPosts, setThreadPosts] = useState([]);
   const [threadSource, setThreadSource] = useState(null);
+  const [scoreOpen, setScoreOpen] = useState(false);
+  const [sendingWebhook, setSendingWebhook] = useState(false);
+  const [imagePromptOpen, setImagePromptOpen] = useState(false);
+  const [imagePromptLoading, setImagePromptLoading] = useState(false);
+  const [imagePromptText, setImagePromptText] = useState('');
+  const [imagePromptSource, setImagePromptSource] = useState(null);
 
   const charCount = text.length;
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
   const overLimit = charCount > X_LIMIT;
   const platformStatus = getPlatformStatus(charCount);
+  const engagement = useMemo(() => scoreEngagement(text), [text]);
+  const scoreTone = getScoreTone(engagement.score);
 
   const handleCopy = async () => {
     try {
@@ -174,6 +190,38 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine, 
       setThreadOpen(false);
     } finally {
       setThreadLoading(false);
+    }
+  };
+
+  const handleSendWebhook = async () => {
+    if (sendingWebhook || !text.trim()) return;
+    setSendingWebhook(true);
+    try {
+      await onSendWebhook?.();
+      onToast?.('Sent via webhook');
+    } catch (err) {
+      onToast?.(err instanceof Error ? err.message : 'Webhook send failed');
+    } finally {
+      setSendingWebhook(false);
+    }
+  };
+
+  const handleGenerateImagePrompt = async () => {
+    if (imagePromptLoading || !text.trim()) return;
+    setImagePromptOpen(true);
+    setImagePromptLoading(true);
+    setImagePromptText('');
+    setImagePromptSource(null);
+    try {
+      const result = await onGenerateImagePrompt?.();
+      setImagePromptText(result?.prompt || '');
+      setImagePromptSource(result?.source);
+      if (result?.error) onToast?.('Image prompt generated (mock — AI unavailable)');
+    } catch (err) {
+      onToast?.(err instanceof Error ? err.message : 'Could not generate image prompt');
+      setImagePromptOpen(false);
+    } finally {
+      setImagePromptLoading(false);
     }
   };
 
@@ -271,6 +319,40 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine, 
         className="min-h-0 flex-1 resize-none overflow-y-auto bg-transparent px-4 py-2.5 text-base leading-relaxed text-neutral-200 outline-none placeholder:text-neutral-600 lg:text-sm"
       />
 
+      {scoreOpen && (
+        <div className="flex shrink-0 flex-col gap-1.5 border-t border-white/5 bg-white/[0.02] px-4 py-2.5">
+          <div className="flex items-center justify-between">
+            <p className="text-[10px] font-medium uppercase tracking-wider text-neutral-500">
+              Engagement Scorecard — {engagement.score}/100
+            </p>
+            <button
+              type="button"
+              onClick={() => setScoreOpen(false)}
+              className="text-[11px] text-neutral-500 transition hover:text-neutral-300"
+            >
+              Close
+            </button>
+          </div>
+          {engagement.breakdown.length === 0 ? (
+            <p className="text-[11px] text-neutral-500">No text yet.</p>
+          ) : (
+            <ul className="space-y-1">
+              {engagement.breakdown.map((b) => (
+                <li key={b.label}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium text-neutral-300">{b.label}</span>
+                    <span className="text-[11px] tabular-nums text-neutral-500">
+                      {b.points}/{b.max}
+                    </span>
+                  </div>
+                  <p className="text-[10px] leading-snug text-neutral-500">{b.note}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/5 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span
@@ -283,9 +365,56 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine, 
           <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${TONE_CLASSES[platformStatus.tone]}`}>
             {platformStatus.label}
           </span>
+
+          <button
+            type="button"
+            onClick={() => setScoreOpen((o) => !o)}
+            title="Tap for the engagement scorecard breakdown"
+            className={`rounded-full border px-2 py-0.5 text-[10px] font-medium transition active:scale-95 ${TONE_CLASSES[scoreTone]}`}
+          >
+            Score {engagement.score}
+          </button>
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={handleGenerateImagePrompt}
+            disabled={imagePromptLoading || !text.trim()}
+            title="Generate a tailored Midjourney/DALL-E/Canva visual prompt for this draft's hook"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-neutral-300 transition hover:border-white/20 hover:bg-white/[0.06] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 lg:py-1.5"
+          >
+            {imagePromptLoading ? (
+              <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+              </svg>
+            ) : (
+              <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M4 3.5A1.5 1.5 0 015.5 2h9A1.5 1.5 0 0116 3.5v13a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 014 16.5v-13zm2.5 2a1 1 0 100 2 1 1 0 000-2zm7.5 9-3.5-4.5-2 2.5-1.5-1.5L5 16h9z" clipRule="evenodd" />
+              </svg>
+            )}
+            <span className="hidden sm:inline">Image Prompt</span>
+          </button>
+
+          <button
+            onClick={handleSendWebhook}
+            disabled={sendingWebhook || !text.trim()}
+            title="POST this draft to your configured Publish Webhook URL"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-neutral-300 transition hover:border-white/20 hover:bg-white/[0.06] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 lg:py-1.5"
+          >
+            {sendingWebhook ? (
+              <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+              </svg>
+            ) : (
+              <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M12.577 4.878a.75.75 0 01.919-.53l4.78 1.281a.75.75 0 01.53.919l-1.281 4.78a.75.75 0 01-1.449-.387l.81-3.022-4.34 4.34a.75.75 0 11-1.061-1.06l4.34-4.34-3.021.81a.75.75 0 01-.925-.79zM6.75 9.25a.75.75 0 01.75.75v6.5a.75.75 0 01-.75.75h-4A1.75 1.75 0 011 15.5v-9A1.75 1.75 0 012.75 4.75h6.5a.75.75 0 010 1.5h-6.5a.25.25 0 00-.25.25v9c0 .138.112.25.25.25h3.25v-5.75a.75.75 0 01.75-.75z" clipRule="evenodd" />
+              </svg>
+            )}
+            <span className="hidden sm:inline">Webhook</span>
+          </button>
+
           <button
             onClick={handleUnpack}
             disabled={threadLoading || !text.trim()}
@@ -365,6 +494,14 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine, 
         posts={threadPosts}
         loading={threadLoading}
         source={threadSource}
+        onToast={onToast}
+      />
+      <ImagePromptModal
+        open={imagePromptOpen}
+        onClose={() => setImagePromptOpen(false)}
+        prompt={imagePromptText}
+        loading={imagePromptLoading}
+        source={imagePromptSource}
         onToast={onToast}
       />
     </div>

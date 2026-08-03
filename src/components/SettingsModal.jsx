@@ -1,18 +1,21 @@
 import { useState } from 'react';
 import { getStoredApiKey, setStoredApiKey, hasEnvApiKey } from '../lib/aiClient.js';
+import { getStoredWebhookUrl, setStoredWebhookUrl } from '../lib/webhook.js';
 
-// Bottom sheet on mobile, centered dialog on desktop. The key is written
-// straight to localStorage and read fresh by aiClient on every call — it
-// never touches the drop zone content, persona, or any network request
-// other than the direct Anthropic API call it authorizes.
+// Bottom sheet on mobile, centered dialog on desktop. The key and webhook
+// URL are both written straight to localStorage and read fresh where
+// they're used — neither ever touches the drop zone content, persona, or
+// any network request other than the one they each explicitly authorize.
 export default function SettingsModal({ open, onClose, onSaved }) {
   const [value, setValue] = useState(() => getStoredApiKey());
   const [visible, setVisible] = useState(false);
+  const [webhookUrl, setWebhookUrl] = useState(() => getStoredWebhookUrl());
 
   if (!open) return null;
 
   const handleSave = () => {
     setStoredApiKey(value);
+    setStoredWebhookUrl(webhookUrl);
     onSaved?.(value.trim() ? 'API key saved' : 'API key cleared');
     onClose();
   };
@@ -77,6 +80,24 @@ export default function SettingsModal({ open, onClose, onSaved }) {
           {hasEnvApiKey()
             ? 'A built-in key is also configured for this deployment — leave this blank to use it.'
             : 'No built-in key is configured for this deployment — without a key here, drafts fall back to local mock templates.'}
+        </p>
+
+        <label className="mt-4 block text-[11px] font-medium uppercase tracking-wider text-neutral-500">
+          Publish Webhook URL <span className="normal-case text-neutral-600">(optional)</span>
+        </label>
+        <input
+          type="url"
+          value={webhookUrl}
+          onChange={(e) => setWebhookUrl(e.target.value)}
+          placeholder="https://hooks.zapier.com/..."
+          autoComplete="off"
+          spellCheck={false}
+          className="mt-1.5 w-full rounded-lg border border-white/10 bg-neutral-950/70 px-3 py-2.5 text-base text-neutral-100 outline-none transition placeholder:text-neutral-600 focus:border-indigo-500/60 focus:ring-2 focus:ring-indigo-500/20 lg:text-sm"
+        />
+        <p className="mt-1.5 text-[11px] text-neutral-600">
+          "Send via Webhook" on a draft card or history entry POSTs a JSON payload
+          (<code>draftText</code>, <code>persona</code>, <code>status</code>, <code>platform</code>) here —
+          point it at a Zapier/Make/n8n catch-hook or your own publishing endpoint.
         </p>
 
         <div className="mt-5 flex items-center justify-end gap-2">

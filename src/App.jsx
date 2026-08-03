@@ -6,10 +6,11 @@ import SettingsModal from './components/SettingsModal.jsx';
 import ToastStack from './components/ToastStack.jsx';
 import HistoryDrawer from './components/HistoryDrawer.jsx';
 import StyleSwitcher from './components/StyleSwitcher.jsx';
-import { generateDrafts, refineDraft, generateAlternatives, generateAngleMatrix, generateThread } from './lib/generateDrafts.js';
+import { generateDrafts, refineDraft, generateAlternatives, generateAngleMatrix, generateThread, generateImagePrompt } from './lib/generateDrafts.js';
 import { useLocalStorage } from './hooks/useLocalStorage.js';
 import { useToast } from './hooks/useToast.js';
 import { loadHistory, saveHistoryEntry, deleteHistoryEntry, updateHistoryEntry } from './lib/history.js';
+import { sendWebhook } from './lib/webhook.js';
 
 const DEFAULT_PERSONA = {
   interests: ['AI/Technology', 'Philosophy', 'Business Case Studies'],
@@ -122,6 +123,41 @@ export default function App() {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not unpack thread');
       return { posts: [] };
+    }
+  };
+
+  const handleGenerateImagePrompt = async (variant) => {
+    const currentText = drafts[variant];
+    if (!currentText?.trim()) return { prompt: '' };
+    try {
+      return await generateImagePrompt(currentText, persona);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not generate image prompt');
+      return { prompt: '' };
+    }
+  };
+
+  // Webhook Direct Publish & Scheduling Integration: platform is fixed to
+  // the app's primary target (X/Twitter, per the char-count/badge features
+  // throughout) since there's no per-send platform picker in the UI —
+  // still included on every payload per the integration contract. Status
+  // is 'draft' for a card that hasn't gone through the History pipeline
+  // status yet (see handleSendWebhookEntry for status-aware sends).
+  const handleSendWebhook = async (variant) => {
+    const currentText = drafts[variant];
+    if (!currentText?.trim()) return;
+    await sendWebhook({ draftText: currentText, persona, status: 'draft', platform: 'x-twitter' });
+  };
+
+  const handleSendWebhookEntry = async (entry) => {
+    const mode = entry.genMode || 'standard';
+    const labels = GEN_MODES[mode].labels;
+    const combined = GEN_MODES[mode].keys.map((key) => `${labels[key]}:\n${entry.drafts[key]}`).join('\n\n---\n\n');
+    try {
+      await sendWebhook({ draftText: combined, persona: entry.persona, status: entry.status || 'draft', platform: 'x-twitter' });
+      showToast('Sent via webhook');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Webhook send failed');
     }
   };
 
@@ -269,6 +305,8 @@ export default function App() {
                   onRefine={(modifierId) => handleRefineDraft(variant, modifierId)}
                   onSwap={(kind) => handleSwapRequest(variant, kind)}
                   onUnpack={() => handleUnpackThread(variant)}
+                  onSendWebhook={() => handleSendWebhook(variant)}
+                  onGenerateImagePrompt={() => handleGenerateImagePrompt(variant)}
                 />
               ))}
             </div>
@@ -309,6 +347,7 @@ export default function App() {
         onCopyEntry={handleCopyHistoryEntry}
         onDelete={handleDeleteHistoryEntry}
         onUpdateEntry={handleUpdateHistoryEntry}
+        onSendWebhook={handleSendWebhookEntry}
         onToast={showToast}
       />
       <ToastStack toasts={toasts} />

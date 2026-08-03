@@ -39,7 +39,7 @@ function formatRelativeTime(ts) {
 // Slide-over from the right (full-width sheet on mobile, fixed-width panel
 // on desktop). Kept mounted at all times so the translate-x transition can
 // run — visibility is `open`, not conditional rendering.
-export default function HistoryDrawer({ open, onClose, entries, onView, onCopyEntry, onDelete, onUpdateEntry, onToast }) {
+export default function HistoryDrawer({ open, onClose, entries, onView, onCopyEntry, onDelete, onUpdateEntry, onSendWebhook, onToast }) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
@@ -217,6 +217,14 @@ export default function HistoryDrawer({ open, onClose, entries, onView, onCopyEn
                       className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-medium text-neutral-300 transition hover:border-white/20 hover:text-white active:scale-95"
                     >
                       Copy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSendWebhook?.(entry)}
+                      title="POST all three drafts to your configured Publish Webhook URL"
+                      className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-medium text-neutral-300 transition hover:border-white/20 hover:text-white active:scale-95"
+                    >
+                      Webhook
                     </button>
                     <button
                       type="button"
