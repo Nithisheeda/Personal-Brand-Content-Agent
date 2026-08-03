@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getStoredApiKey, setStoredApiKey, hasEnvApiKey } from '../lib/aiClient.js';
+import { getStoredApiKey, setStoredApiKey } from '../lib/aiClient.js';
 import { getStoredWebhookUrl, setStoredWebhookUrl } from '../lib/webhook.js';
 
 // Bottom sheet on mobile, centered dialog on desktop. The key and webhook
@@ -51,11 +51,12 @@ export default function SettingsModal({ open, onClose, onSaved }) {
 
         <p className="mt-1 text-xs leading-relaxed text-neutral-500">
           Your key is stored only in this browser's localStorage and used directly for calls to the
-          Anthropic API — it never passes through any other server.
+          Anthropic API — it never passes through any other server. Leave it blank to use this
+          deployment's shared server proxy instead (see below) — no key of your own required.
         </p>
 
         <label className="mt-4 block text-[11px] font-medium uppercase tracking-wider text-neutral-500">
-          Anthropic API Key
+          Anthropic API Key <span className="normal-case text-neutral-600">(optional)</span>
         </label>
         <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-white/10 bg-neutral-950/70 px-3 py-2.5 transition focus-within:border-indigo-500/60 focus-within:ring-2 focus-within:ring-indigo-500/20">
           <input
@@ -76,10 +77,12 @@ export default function SettingsModal({ open, onClose, onSaved }) {
           </button>
         </div>
 
-        <p className="mt-2 text-[11px] text-neutral-600">
-          {hasEnvApiKey()
-            ? 'A built-in key is also configured for this deployment — leave this blank to use it.'
-            : 'No built-in key is configured for this deployment — without a key here, drafts fall back to local mock templates.'}
+        <p className="mt-2 text-[11px] leading-relaxed text-neutral-600">
+          With no key set here, generation requests route through this deployment's{' '}
+          <code>/api/claude</code> serverless proxy, which uses a shared server-side key that's never
+          exposed to the browser. If the deployment doesn't have one configured either (or the proxy is
+          unreachable — e.g. running <code>vite dev</code> locally without <code>vercel dev</code>),
+          drafts fall back to local mock templates automatically.
         </p>
 
         <label className="mt-4 block text-[11px] font-medium uppercase tracking-wider text-neutral-500">

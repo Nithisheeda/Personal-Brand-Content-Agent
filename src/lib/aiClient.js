@@ -2,15 +2,17 @@ import Anthropic from '@anthropic-ai/sdk';
 import { BANNED_LANGUAGE_PROMPT_BLOCK } from './writingRules.js';
 import { getOutputStyle } from './outputStyles.js';
 
-const ENV_API_KEY = import.meta.env.VITE_ANTHROPIC_API_KEY;
 const BASE_URL = import.meta.env.VITE_AI_BASE_URL || undefined;
 const MODEL = import.meta.env.VITE_AI_MODEL || 'claude-opus-5';
+const PROXY_ENDPOINT = '/api/claude';
 
 const STORAGE_KEY = 'engine1.apiKey';
 
-// A key entered in the Settings modal always wins over the build-time env
-// var — it's the user's own key, isolated to their browser via
-// localStorage, never sent anywhere but directly to the Anthropic API.
+// A key entered in the Settings modal is this browser's own — isolated to
+// localStorage, sent nowhere but directly to the Anthropic API when
+// present. When absent, every live call instead routes through the
+// /api/claude serverless proxy (see createMessage() below), which holds a
+// shared server-side master key that's never exposed to the browser.
 export function getStoredApiKey() {
   try {
     return window.localStorage.getItem(STORAGE_KEY) || '';
@@ -30,23 +32,11 @@ export function setStoredApiKey(key) {
   }
 }
 
-export function hasEnvApiKey() {
-  return Boolean(ENV_API_KEY);
-}
-
-function getEffectiveApiKey() {
-  return getStoredApiKey() || ENV_API_KEY || '';
-}
-
-export function isAiConfigured() {
-  return Boolean(getEffectiveApiKey());
-}
-
 let client = null;
 let clientKey = null;
 function getClient() {
-  const key = getEffectiveApiKey();
-  // Re-create the client whenever the effective key changes (e.g. the user
+  const key = getStoredApiKey();
+  // Re-create the client whenever the stored key changes (e.g. the user
   // just saved a new one in Settings) rather than caching it for the life
   // of the page.
   if (!client || clientKey !== key) {
@@ -58,6 +48,57 @@ function getClient() {
     clientKey = key;
   }
   return client;
+}
+
+// POSTs a Messages API request body to the serverless proxy (api/claude.ts)
+// and returns the parsed response — same shape as the Anthropic SDK's
+// `messages.create()` return value, since the proxy forwards the upstream
+// response body verbatim. Throws with a message suitable for a toast on
+// any failure: network error, missing server key (500), origin rejected
+// (403), or an error surfaced from the Anthropic API itself.
+async function callClaudeViaProxy(payload) {
+  let response;
+  try {
+    response = await fetch(PROXY_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error('Could not reach the AI proxy — check your connection.');
+  }
+
+  const rawBody = await response.text();
+  let parsed;
+  try {
+    parsed = rawBody ? JSON.parse(rawBody) : {};
+  } catch {
+    throw new Error('The AI proxy returned an unreadable response.');
+  }
+
+  if (!response.ok) {
+    throw new Error(parsed?.error || `AI proxy responded with ${response.status}.`);
+  }
+
+  return parsed;
+}
+
+// Single chokepoint every live call below routes through. A user's own
+// key (Settings) calls the Anthropic API directly via the SDK — this
+// browser talks straight to api.anthropic.com. With no user key, the
+// exact same request body instead goes to the /api/claude serverless
+// proxy, which forwards it to Anthropic using a server-side master key
+// (see api/claude.ts) that's never bundled or sent to the browser. Both
+// paths return the same Anthropic Messages API response shape, so every
+// caller below is unaffected by which one actually served the request.
+// If this throws (either path), callers fall back to local mock
+// generation — that's the third tier of the fallback hierarchy.
+async function createMessage(payload) {
+  if (getStoredApiKey()) {
+    const anthropic = getClient();
+    return anthropic.messages.create(payload);
+  }
+  return callClaudeViaProxy(payload);
 }
 
 const DRAFT_SCHEMA = {
@@ -204,9 +245,7 @@ Respond only with the three drafts in the required structured format.`;
 // { storyDriven, dataAnalytical, contrarianBold }. Throws on any failure —
 // callers fall back to generateAngleMatrixMock() in mockDrafts.js.
 export async function generateAngleMatrixWithAI(segments, persona, outputStyleId = 'balanced') {
-  const anthropic = getClient();
-
-  const response = await anthropic.messages.create({
+  const response = await createMessage({
     model: MODEL,
     max_tokens: 4096,
     thinking: { type: 'adaptive' },
@@ -243,9 +282,7 @@ function buildUserPrompt(segments) {
 // Calls the live Anthropic API and returns { analytical, philosophical, punchy }.
 // Throws on any failure — callers are expected to fall back to mock templates.
 export async function generateDraftsWithAI(segments, persona, outputStyleId = 'balanced') {
-  const anthropic = getClient();
-
-  const response = await anthropic.messages.create({
+  const response = await createMessage({
     model: MODEL,
     max_tokens: 4096,
     thinking: { type: 'adaptive' },
@@ -333,9 +370,7 @@ function buildAlternativesUserPrompt(text, kind) {
 // Returns exactly 3 alternative strings. Throws on any failure — callers
 // fall back to generateAlternativesMock() in mockDrafts.js.
 export async function generateAlternativesWithAI(text, kind, persona) {
-  const anthropic = getClient();
-
-  const response = await anthropic.messages.create({
+  const response = await createMessage({
     model: MODEL,
     max_tokens: 1024,
     thinking: { type: 'adaptive' },
@@ -390,9 +425,7 @@ function buildStyleAnalysisUserPrompt(samples) {
 // promptInstruction field. Throws on any failure — callers fall back to
 // analyzeWritingStyleMock() in styleAnalyzer.js.
 export async function analyzeWritingStyleWithAI(samples) {
-  const anthropic = getClient();
-
-  const response = await anthropic.messages.create({
+  const response = await createMessage({
     model: MODEL,
     max_tokens: 1024,
     thinking: { type: 'adaptive' },
@@ -420,9 +453,7 @@ export async function analyzeWritingStyleWithAI(samples) {
 // Returns the revised draft text. Throws on any failure — callers fall
 // back to the mock heuristic in mockDrafts.js's refineDraftMock().
 export async function refineDraftWithAI(text, modifierInstruction, persona) {
-  const anthropic = getClient();
-
-  const response = await anthropic.messages.create({
+  const response = await createMessage({
     model: MODEL,
     max_tokens: 1024,
     thinking: { type: 'adaptive' },
@@ -483,9 +514,7 @@ function buildThreadUserPrompt(text) {
 // Returns an array of 3-5 post strings. Throws on any failure — callers
 // fall back to generateThreadMock() in mockDrafts.js.
 export async function generateThreadWithAI(text, persona) {
-  const anthropic = getClient();
-
-  const response = await anthropic.messages.create({
+  const response = await createMessage({
     model: MODEL,
     max_tokens: 2048,
     thinking: { type: 'adaptive' },
@@ -541,9 +570,7 @@ function buildImagePromptUserPrompt(text) {
 // Returns a single prompt string. Throws on any failure — callers fall
 // back to generateImagePromptMock() in mockDrafts.js.
 export async function generateImagePromptWithAI(text) {
-  const anthropic = getClient();
-
-  const response = await anthropic.messages.create({
+  const response = await createMessage({
     model: MODEL,
     max_tokens: 1024,
     thinking: { type: 'adaptive' },

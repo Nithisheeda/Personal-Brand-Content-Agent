@@ -15,7 +15,6 @@ import {
   generateAngleMatrixWithAI,
   generateThreadWithAI,
   generateImagePromptWithAI,
-  isAiConfigured,
 } from './aiClient.js';
 import { parseUrl } from './parseUrl.js';
 import { sanitizeText } from './sanitize.js';
@@ -102,22 +101,17 @@ async function enrichLinkSegments(segments) {
   };
 }
 
-// Orchestrates draft generation: enriches links, tries the live Anthropic
-// API when a key is configured, and falls back to local mock templates on
-// missing config or any failure (network, refusal, parse error) so the app
-// never dead-ends. Output is always sanitized before it reaches the UI.
+// Orchestrates draft generation: enriches links, then always attempts a
+// live Anthropic call — via the user's own key if one's set in Settings,
+// otherwise via the /api/claude serverless proxy (aiClient.js's
+// createMessage()) — and falls back to local mock templates on any
+// failure (network, missing server key, rejected origin, refusal, parse
+// error) so the app never dead-ends. Output is always sanitized before it
+// reaches the UI.
 export async function generateDrafts(raw, persona, inputMode = 'auto', outputStyle = 'balanced') {
   const { segments } = parseInput(raw, inputMode);
   const { aiSegments, mockSegments, notices } = await enrichLinkSegments(segments);
   const mockRaw = mockSegments.map((s) => s.value).join('\n\n') || raw;
-
-  if (!isAiConfigured()) {
-    return {
-      drafts: finalizeDrafts(generateMockDrafts(mockRaw, persona, outputStyle), outputStyle),
-      source: 'mock',
-      linkNotices: notices,
-    };
-  }
 
   try {
     const drafts = await generateDraftsWithAI(aiSegments, persona, outputStyle);
@@ -141,14 +135,6 @@ export async function generateAngleMatrix(raw, persona, inputMode = 'auto', outp
   const { segments } = parseInput(raw, inputMode);
   const { aiSegments, mockSegments, notices } = await enrichLinkSegments(segments);
   const mockRaw = mockSegments.map((s) => s.value).join('\n\n') || raw;
-
-  if (!isAiConfigured()) {
-    return {
-      drafts: finalizeDrafts(generateAngleMatrixMock(mockRaw, persona, outputStyle), outputStyle),
-      source: 'mock',
-      linkNotices: notices,
-    };
-  }
 
   try {
     const drafts = await generateAngleMatrixWithAI(aiSegments, persona, outputStyle);
@@ -175,10 +161,6 @@ export async function refineDraft(text, modifierId, persona, outputStyle = 'bala
   const modifier = getDraftModifier(modifierId);
   if (!modifier) throw new Error(`Unknown draft modifier: ${modifierId}`);
 
-  if (!isAiConfigured()) {
-    return { text: finalizeSingle(refineDraftMock(text, modifierId), outputStyle), source: 'mock' };
-  }
-
   try {
     const refined = await refineDraftWithAI(text, modifier.instruction, persona);
     return { text: finalizeSingle(refined, outputStyle), source: 'ai' };
@@ -200,10 +182,6 @@ export async function refineDraft(text, modifierId, persona, outputStyle = 'bala
 export async function generateAlternatives(text, kind, persona) {
   const finalizeAlt = (alt) => stripBannedLanguage(sanitizeText(alt));
 
-  if (!isAiConfigured()) {
-    return { alternatives: generateAlternativesMock(text, kind).map(finalizeAlt), source: 'mock' };
-  }
-
   try {
     const alternatives = await generateAlternativesWithAI(text, kind, persona);
     return { alternatives: alternatives.map(finalizeAlt), source: 'ai' };
@@ -222,10 +200,6 @@ export async function generateAlternatives(text, kind, persona) {
 // straight into a preset's style-directive field. Same graceful mock
 // fallback as everything else.
 export async function analyzeWritingStyle(samples) {
-  if (!isAiConfigured()) {
-    return { directive: analyzeWritingStyleMock(samples), source: 'mock' };
-  }
-
   try {
     const directive = await analyzeWritingStyleWithAI(samples);
     return { directive: stripBannedLanguage(sanitizeText(directive)), source: 'ai' };
@@ -252,10 +226,6 @@ const THREAD_TWEET_LIMIT = 280;
 export async function generateThread(text, persona) {
   const finalizePost = (post) => enforceMaxChars(stripBannedLanguage(sanitizeText(post)), THREAD_TWEET_LIMIT);
 
-  if (!isAiConfigured()) {
-    return { posts: generateThreadMock(text).map(finalizePost), source: 'mock' };
-  }
-
   try {
     const posts = await generateThreadWithAI(text, persona);
     return { posts: posts.map(finalizePost), source: 'ai' };
@@ -276,10 +246,6 @@ export async function generateThread(text, persona) {
 // "seamless" shouldn't be stripped from a visual brief the way it would
 // from a written post). Same graceful mock fallback as everything else.
 export async function generateImagePrompt(text, persona) {
-  if (!isAiConfigured()) {
-    return { prompt: sanitizeText(generateImagePromptMock(text)), source: 'mock' };
-  }
-
   try {
     const prompt = await generateImagePromptWithAI(text, persona);
     return { prompt: sanitizeText(prompt), source: 'ai' };

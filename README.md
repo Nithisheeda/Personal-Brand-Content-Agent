@@ -19,42 +19,74 @@ cp .env.example .env   # optional — see below
 npm run dev
 ```
 
-## Live AI generation (optional)
+## Live AI generation — secure proxy architecture
 
-By default the app runs entirely on local mock templates — no network calls,
-no API key required. There are two ways to enable real drafts via Claude,
-checked in this order:
+Every live-AI-backed action (`src/lib/generateDrafts.js`) always attempts a
+real request first, walking a three-tier fallback hierarchy — every tier
+below feeds into the same `createMessage()` chokepoint in
+`src/lib/aiClient.js`, so every caller (draft generation, refine, hook/CTA
+swap, thread unpack, image prompt, style analysis) gets the same behavior
+for free:
 
-1. **Settings modal (recommended)** — click the gear icon in the header,
-   paste your key (`sk-ant-...`), Save. It's written straight to this
-   browser's `localStorage` (`src/lib/aiClient.js`) and read fresh on every
-   generation — nothing else in the app touches it, and it's isolated per
-   browser/device, not shared via the build.
-2. **Build-time env var (fallback)** — set `VITE_ANTHROPIC_API_KEY` in
-   `.env`, used only when no key is saved in Settings:
+1. **Your own key (Settings modal)** — click the gear icon, paste a key
+   (`sk-ant-...`), Save. Written straight to this browser's `localStorage`,
+   read fresh on every call, and used to call `api.anthropic.com` **directly**
+   from the browser via the Anthropic SDK (`dangerouslyAllowBrowser: true`)
+   — nothing else in the app touches it, isolated per browser/device, never
+   bundled or sent anywhere else.
+2. **`/api/claude` serverless proxy (default, no key needed)** — with no
+   key saved in Settings, the exact same request body instead gets POSTed
+   to this deployment's own `/api/claude` endpoint (`api/claude.ts`, a
+   Vercel Edge Function). That function reads a **server-side master key**
+   from `process.env.ANTHROPIC_API_KEY` — never bundled into client JS,
+   never sent to the browser — and forwards the request to Anthropic
+   server-to-server, streaming the response straight back. This is what
+   makes it safe to deploy this app publicly without every visitor needing
+   their own key.
+3. **Local mock templates** — if both of the above fail for any reason
+   (no key configured anywhere, network error, the proxy's origin check
+   rejects the request, a live refusal, a malformed response), generation
+   falls back to the local template engine automatically and flags the
+   result as "Mock templates" in the UI. The app never dead-ends.
+
+### The `/api/claude` proxy (`api/claude.ts`)
+
+A Vercel Edge Function that does exactly one job: validate, then forward.
+
+- Rejects anything that isn't `POST` (405) and validates the `Origin`
+  header against an allowlist — `localhost`/`127.0.0.1` (any port, for
+  local dev), any `*.vercel.app` subdomain, or a custom domain via the
+  `ALLOWED_ORIGIN` env var — returning `403` otherwise. Handles the
+  `OPTIONS` preflight case too.
+- Reads `process.env.ANTHROPIC_API_KEY` on the server; returns `500` with a
+  clear error if it's unset, so a misconfigured deployment fails loudly
+  server-side (and gracefully client-side, via tier 3 above) rather than
+  silently.
+- Forwards the request body verbatim to `https://api.anthropic.com/v1/messages`
+  with the real key attached server-to-server, and streams the upstream
+  status/body/content-type straight back — the proxy never inspects or
+  rewrites the payload beyond that.
+
+**Local dev note:** plain `npm run dev` (just Vite) doesn't serve `/api/*`
+routes — tier 2 will 404 and fall straight through to tier 3 (mock). To
+exercise the proxy locally, run `vercel dev` instead (needs the Vercel CLI
+and `ANTHROPIC_API_KEY` set in your local environment or `.env`).
+
+### Configuration
 
 ```bash
-# .env
-VITE_ANTHROPIC_API_KEY=sk-ant-...
+# .env — see .env.example for the full annotated list
+ANTHROPIC_API_KEY=sk-ant-...   # server-side only (api/claude.ts) — never VITE_-prefixed
+ALLOWED_ORIGIN=example.com     # optional: your custom domain, if you attach one
+VITE_AI_MODEL=claude-opus-5    # optional: override the model, both tiers
+VITE_AI_BASE_URL=              # optional: alt base URL, tier 1 (direct SDK) only
 ```
 
-Optional overrides (env-only, apply regardless of which key source is
-active):
-
-- `VITE_AI_MODEL` — defaults to `claude-opus-5`.
-- `VITE_AI_BASE_URL` — point at an Anthropic-API-compatible endpoint (e.g. a
-  self-hosted proxy) instead of `https://api.anthropic.com`.
-
-If neither key is present, or a live request fails for any reason (network,
-refusal, rate limit), the app falls back to the mock generator automatically
-and flags the result as "Mock templates" in the UI.
-
-**Note:** the API key is used client-side (`dangerouslyAllowBrowser: true`)
-since this is a personal, single-user tool with no backend — whichever key
-is active is sent directly from the browser to `api.anthropic.com` and
-nowhere else. Don't deploy this build publicly with a real key embedded in
-`.env`; a key entered via Settings stays local to that browser's
-`localStorage` and is never bundled.
+Set `ANTHROPIC_API_KEY` in your Vercel project's Environment Variables (not
+in a client-bundled `VITE_`-prefixed var) — that's the master key every
+visitor without their own key rides on. `ALLOWED_ORIGIN` only matters if
+you attach a custom domain; `*.vercel.app` and localhost are always
+allowed.
 
 ## Persona & Interest Context
 
