@@ -9,7 +9,7 @@ const MODES = [
 ];
 
 const GEN_MODES = [
-  { id: 'standard', label: 'Standard Takes', description: 'Analytical, Philosophical, Punchy Builder' },
+  { id: 'standard', label: 'Platform Formats', description: 'Strategic Insight, Tactical Breakdown, Story & Lesson' },
   { id: 'angleMatrix', label: 'Angle Matrix', description: 'Story-Driven, Data/Analytical, Contrarian/Bold' },
 ];
 

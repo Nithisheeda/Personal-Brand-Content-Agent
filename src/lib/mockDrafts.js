@@ -14,11 +14,9 @@
 //
 // The output-style quick-switcher (src/lib/outputStyles.js) can't really
 // reweight this engine's *reasoning* the way it reweights the live AI's —
-// there's no reasoning here to reweight — but a mechanical constraint like
-// "Short X Post"'s character cap is honored, so switching styles still
-// visibly changes the fallback output.
-
-import { getOutputStyle } from './outputStyles.js';
+// there's no reasoning here to reweight. A mechanical constraint like
+// "Short X Post"'s character cap is applied uniformly afterward by
+// generateDrafts.js's finalizeDrafts(), not duplicated here.
 
 const URL_RE = /https?:\/\/\S+/gi;
 
@@ -69,11 +67,14 @@ function hookifyForTake(idea, take) {
   const subject = match[1].trim();
   const predicate = truncate(match[2].trim().replace(/\.$/, ''), 70).toLowerCase();
 
-  if (take === 'analytical') {
+  if (take === 'strategicInsight') {
     return `${subject} being ${predicate} is the least interesting fact here — the structure underneath it is what forces the outcome.`;
   }
-  if (take === 'philosophical') {
-    return `Calling ${subject} "${predicate}" misses the point. What it's really changing is how people trust and coordinate.`;
+  if (take === 'storyLesson') {
+    return `Picture the moment ${subject} stopped being just "${predicate}" and became the decision that actually cost me something.`;
+  }
+  if (take === 'tacticalBreakdown') {
+    return `Forget that ${subject} is ${predicate}. The only question that matters: can you ship with it today.`;
   }
   if (take === 'story') {
     return `Picture the moment ${subject} stopped being just "${predicate}" and started being the reason everything downstream changed.`;
@@ -84,7 +85,7 @@ function hookifyForTake(idea, take) {
   if (take === 'contrarian') {
     return `Everyone's calling ${subject} "${predicate}." That consensus is exactly why it's worth betting against.`;
   }
-  return `Forget that ${subject} is ${predicate}. The only question that matters: can you ship with it today.`;
+  return `${subject} being ${predicate} is not the interesting part — what it forces downstream is.`;
 }
 
 // Best-effort local enforcement of a few common anti-pattern requests. The
@@ -102,77 +103,95 @@ function applyAntiPatterns(text, antiPatterns) {
   return out.trim();
 }
 
-export function generateAnalyticalTake(raw, persona) {
+// Primary mode: three platform-native formats (not three analytical
+// lenses — that's Angle Matrix mode, below). Target lengths are
+// approximate, best-effort — this is a template engine, not a model that
+// can reliably hit an exact character count, but the structure/point
+// count per variant is tuned to land roughly in each format's range:
+// Strategic Insight ~800-1,500 chars, Tactical Breakdown ~200-400,
+// Story & Lesson ~400-700.
+
+export function generateStrategicInsightTake(raw, persona) {
   const { idea, supporting } = extractCoreIdea(raw);
   const lines = [];
-  lines.push(hookifyForTake(idea, 'analytical'));
+
+  lines.push(hookifyForTake(idea, 'strategicInsight'));
+  lines.push('');
+  lines.push("Here's the problem underneath it, and why the obvious fix doesn't hold:");
 
   if (supporting.length) {
-    lines.push('');
-    lines.push('The mechanics that actually drive this:');
-    supporting.slice(0, 2).forEach((s) => lines.push(`→ ${truncate(s, 100)}`));
+    supporting.slice(0, 3).forEach((s) => lines.push(`→ ${truncate(s, 140)}`));
   } else {
-    lines.push('');
     lines.push('→ The incentive structure holds up under scrutiny — not a one-off.');
     lines.push('→ Second-order effect: it compounds faster than the headline suggests.');
+    lines.push('→ Most teams optimize for the wrong layer of the problem first.');
   }
 
   lines.push('');
-  lines.push('The unit economics decide who this actually works for.');
+  lines.push(
+    'The unit economics decide who this actually works for — and most of the discourse around it skips straight past that to the headline.'
+  );
 
   if (persona.interests.includes('Business Case Studies')) {
+    lines.push('');
     lines.push('Worth tracking as a case study, not a headline.');
   }
   if (persona.mentalModels?.length) {
-    lines.push(`Running this through ${persona.mentalModels[0].toLowerCase()}.`);
+    lines.push('');
+    lines.push(
+      `Running this through ${persona.mentalModels[0].toLowerCase()}, the same pattern shows up every time this kind of shift happens.`
+    );
   }
+
+  lines.push('');
+  lines.push('How is your team actually handling this trade-off in production?');
 
   return lines.join('\n');
 }
 
-export function generatePhilosophicalTake(raw, persona) {
+export function generateTacticalBreakdownTake(raw, persona) {
   const { idea, supporting } = extractCoreIdea(raw);
   const lines = [];
 
-  lines.push(hookifyForTake(idea, 'philosophical'));
+  lines.push(hookifyForTake(idea, 'tacticalBreakdown'));
   lines.push('');
-  lines.push('The interesting question isn\'t whether it works — it\'s what it does to who holds the leverage.');
-
-  if (supporting.length) {
-    lines.push('');
-    lines.push(truncate(supporting[0], 150));
-  }
-
-  lines.push('');
-  lines.push('Every shift like this rewrites who has to trust whom, and that part never makes the headline.');
-
-  if (persona.interests.includes('Philosophy')) {
-    lines.push('');
-    lines.push('Sit with that before the next hot take.');
-  }
-
-  return lines.join('\n');
-}
-
-export function generatePunchyTake(raw, persona) {
-  const { idea, supporting } = extractCoreIdea(raw);
-  const lines = [];
-
-  lines.push(hookifyForTake(idea, 'punchy'));
-  lines.push('');
-  lines.push('What this means if you\'re building:');
+  lines.push("What this means if you're building:");
 
   const points = supporting.length
-    ? supporting.slice(0, 3).map((s) => truncate(s, 80))
+    ? supporting.slice(0, 3).map((s) => truncate(s, 60))
     : ['Utility beats hype every time reality shows up.', 'Ship the smallest working version today.', 'Get real usage data, not opinions.'];
 
-  points.forEach((p) => lines.push(`⚡ ${p}`));
+  points.forEach((p) => lines.push(`→ ${p}`));
 
   lines.push('');
-  lines.push('Stop debating it. Ship something and let the market argue back.');
+  lines.push('Ship it. Let the market argue back.');
 
   if (persona.interests.includes('AI/Technology')) {
     lines.push('#BuildInPublic');
+  }
+
+  return lines.join('\n');
+}
+
+export function generateStoryLessonTake(raw, persona) {
+  const { idea, supporting } = extractCoreIdea(raw);
+  const lines = [];
+
+  lines.push(hookifyForTake(idea, 'storyLesson'));
+  lines.push('');
+  lines.push("I didn't expect that going in — the plan looked clean on paper, and then reality asked a different question.");
+
+  if (supporting.length) {
+    lines.push('');
+    lines.push(truncate(supporting[0], 180));
+  }
+
+  lines.push('');
+  lines.push("The lesson wasn't the technical fix. It was noticing how long I'd been solving the wrong layer of the problem.");
+
+  if (persona.interests.includes('Philosophy')) {
+    lines.push('');
+    lines.push('Every project has one of these moments hiding in it. This was ours.');
   }
 
   return lines.join('\n');
@@ -254,12 +273,12 @@ export function generateContrarianBoldTake(raw, persona) {
   return lines.join('\n');
 }
 
-export function generateAngleMatrixMock(raw, persona, outputStyleId = 'balanced') {
-  const style = getOutputStyle(outputStyleId);
-  const finalize = (text) => {
-    const clean = applyAntiPatterns(text, persona.antiPatterns);
-    return style.maxChars ? truncate(clean, style.maxChars) : clean;
-  };
+// Output-style character caps are applied once, uniformly, by
+// generateDrafts.js's finalizeDrafts() (which is exemption-aware — see
+// CAP_EXEMPT_KEYS there) — no need to duplicate that logic here, this
+// only handles what the mock engine alone is responsible for.
+export function generateAngleMatrixMock(raw, persona) {
+  const finalize = (text) => applyAntiPatterns(text, persona.antiPatterns);
 
   return {
     storyDriven: finalize(generateStoryDrivenTake(raw, persona)),
@@ -268,17 +287,13 @@ export function generateAngleMatrixMock(raw, persona, outputStyleId = 'balanced'
   };
 }
 
-export function generateMockDrafts(raw, persona, outputStyleId = 'balanced') {
-  const style = getOutputStyle(outputStyleId);
-  const finalize = (text) => {
-    const clean = applyAntiPatterns(text, persona.antiPatterns);
-    return style.maxChars ? truncate(clean, style.maxChars) : clean;
-  };
+export function generateMockDrafts(raw, persona) {
+  const finalize = (text) => applyAntiPatterns(text, persona.antiPatterns);
 
   return {
-    analytical: finalize(generateAnalyticalTake(raw, persona)),
-    philosophical: finalize(generatePhilosophicalTake(raw, persona)),
-    punchy: finalize(generatePunchyTake(raw, persona)),
+    strategicInsight: finalize(generateStrategicInsightTake(raw, persona)),
+    tacticalBreakdown: finalize(generateTacticalBreakdownTake(raw, persona)),
+    storyLesson: finalize(generateStoryLessonTake(raw, persona)),
   };
 }
 

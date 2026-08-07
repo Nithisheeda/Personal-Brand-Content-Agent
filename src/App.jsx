@@ -11,6 +11,7 @@ import { useLocalStorage } from './hooks/useLocalStorage.js';
 import { useToast } from './hooks/useToast.js';
 import { loadHistory, saveHistoryEntry, deleteHistoryEntry, updateHistoryEntry } from './lib/history.js';
 import { sendWebhook } from './lib/webhook.js';
+import { GEN_MODES, emptyDraftsFor } from './lib/genModes.js';
 
 const DEFAULT_PERSONA = {
   interests: ['AI/Technology', 'Philosophy', 'Business Case Studies'],
@@ -18,25 +19,6 @@ const DEFAULT_PERSONA = {
   mentalModels: ['First-principles thinking'],
   antiPatterns: `no jargon, no "In today's world...", no engagement bait`,
 };
-
-// Two generation modes, each producing a different trio of takes on the
-// same source material. `keys` drives which draft cards render and which
-// localStorage/history object shape is in play; `labels` is only used for
-// combined-copy formatting (HistoryDrawer "Copy" action).
-const GEN_MODES = {
-  standard: {
-    keys: ['analytical', 'philosophical', 'punchy'],
-    labels: { analytical: 'Analytical', philosophical: 'Philosophical', punchy: 'Punchy Builder' },
-  },
-  angleMatrix: {
-    keys: ['storyDriven', 'dataAnalytical', 'contrarianBold'],
-    labels: { storyDriven: 'Story-Driven', dataAnalytical: 'Data/Analytical', contrarianBold: 'Contrarian/Bold' },
-  },
-};
-
-function emptyDraftsFor(mode) {
-  return Object.fromEntries(GEN_MODES[mode].keys.map((k) => [k, '']));
-}
 
 export default function App() {
   const [input, setInput] = useState('');
@@ -93,7 +75,7 @@ export default function App() {
     const currentText = drafts[variant];
     if (!currentText?.trim()) return;
     try {
-      const { text, source, error } = await refineDraft(currentText, modifierId, persona, outputStyle);
+      const { text, source, error } = await refineDraft(currentText, modifierId, persona, outputStyle, variant);
       updateDraft(variant, text);
       showToast(source === 'ai' ? 'Draft refined' : `Draft refined (mock${error ? ' — AI unavailable' : ''})`);
     } catch (err) {
@@ -321,7 +303,7 @@ export default function App() {
               <p className="mt-1 max-w-sm text-xs text-neutral-500">
                 {genMode === 'angleMatrix'
                   ? 'Drop your knowledge in and hit "Generate 3 Drafts" to see the Story-Driven, Data/Analytical, and Contrarian/Bold angles.'
-                  : 'Drop your knowledge in and hit "Generate 3 Drafts" to see the Analytical, Philosophical, and Punchy Builder takes.'}
+                  : 'Drop your knowledge in and hit "Generate 3 Drafts" to see the Strategic Insight, Tactical Breakdown, and Story & Lesson formats.'}
               </p>
             </div>
           )}

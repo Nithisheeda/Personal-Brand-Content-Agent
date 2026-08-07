@@ -9,26 +9,29 @@ import ImagePromptModal from './ImagePromptModal.jsx';
 const X_LIMIT = 280;
 
 const STYLE_META = {
-  analytical: {
-    label: 'The Analytical Take',
-    description: 'Factual, structured, case-study style',
+  // Default/primary mode (App.jsx GEN_MODES.standard) — three platform-
+  // native formats, not three angles of analysis. See VARIANT_LIMITS
+  // below for each one's target length range and badge behavior.
+  strategicInsight: {
+    label: 'Strategic Insight',
+    description: 'LinkedIn long-form — problem, reasoning, topic-specific CTA',
     accent: 'text-sky-300',
     dot: 'bg-sky-400',
     ring: 'ring-sky-500/20',
   },
-  philosophical: {
-    label: 'The Philosophical Take',
-    description: 'Reflective, human-centric, deep-perspective',
-    accent: 'text-violet-300',
-    dot: 'bg-violet-400',
-    ring: 'ring-violet-500/20',
-  },
-  punchy: {
-    label: 'The Punchy Builder Take',
-    description: 'Direct, bold, tech/action-focused',
+  tacticalBreakdown: {
+    label: 'Tactical Breakdown',
+    description: 'X/thread-scannable — bullets, steps, immediate utility',
     accent: 'text-amber-300',
     dot: 'bg-amber-400',
     ring: 'ring-amber-500/20',
+  },
+  storyLesson: {
+    label: 'Story & Lesson',
+    description: 'Personal narrative — the human side, understated',
+    accent: 'text-violet-300',
+    dot: 'bg-violet-400',
+    ring: 'ring-violet-500/20',
   },
   // Angle Matrix mode (App.jsx GEN_MODES.angleMatrix) — same core idea,
   // three psychological approaches to persuasion instead of three
@@ -77,6 +80,36 @@ function getPlatformStatus(charCount) {
   return { label: 'Over limit', tone: 'red' };
 }
 
+// Only Tactical Breakdown's target (200-400 chars) sits anywhere near the
+// real single-tweet cap (280) — Strategic Insight (800-1,500) and
+// Story & Lesson (400-700) both exceed it by design, since they're not
+// meant to fit in one X post. Showing the X/280 "Over limit" badge on
+// those two would just be permanent, meaningless red. Instead they get a
+// neutral target-range chip: informational (are we roughly hitting the
+// intended length?), never an alarm. `mode: 'x'` variants (Tactical
+// Breakdown, and both Angle Matrix takes, via the fallback below) keep
+// the existing X-readiness badge — still meaningful there.
+const VARIANT_LIMITS = {
+  strategicInsight: { mode: 'range', min: 800, max: 1500 },
+  storyLesson: { mode: 'range', min: 400, max: 700 },
+};
+
+function getVariantLimit(variant) {
+  return VARIANT_LIMITS[variant] || { mode: 'x' };
+}
+
+function getRangeStatus(charCount, min, max) {
+  if (charCount === 0) return { label: `Target ${min.toLocaleString()}–${max.toLocaleString()}`, tone: 'neutral' };
+  if (charCount >= min && charCount <= max) return { label: 'In target range', tone: 'emerald' };
+  return { label: charCount < min ? 'Under target' : 'Over target', tone: 'amber' };
+}
+
+const RANGE_TONE_CLASSES = {
+  neutral: 'border-white/10 bg-white/[0.03] text-neutral-400',
+  emerald: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+  amber: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
+};
+
 function getScoreTone(score) {
   if (score >= 70) return 'emerald';
   if (score >= 40) return 'amber';
@@ -103,8 +136,11 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine, 
 
   const charCount = text.length;
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
-  const overLimit = charCount > X_LIMIT;
-  const platformStatus = getPlatformStatus(charCount);
+  const variantLimit = getVariantLimit(variant);
+  const overLimit = variantLimit.mode === 'x' && charCount > X_LIMIT;
+  const platformStatus = variantLimit.mode === 'x' ? getPlatformStatus(charCount) : null;
+  const rangeStatus =
+    variantLimit.mode === 'range' ? getRangeStatus(charCount, variantLimit.min, variantLimit.max) : null;
   const engagement = useMemo(() => scoreEngagement(text), [text]);
   const scoreTone = getScoreTone(engagement.score);
 
@@ -355,16 +391,29 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine, 
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/5 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className={`counter text-[11px] tabular-nums ${
-              overLimit ? 'font-medium text-red-400' : 'text-neutral-500'
-            }`}
-          >
-            {charCount} / {X_LIMIT} · {wordCount}w
-          </span>
-          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${TONE_CLASSES[platformStatus.tone]}`}>
-            {platformStatus.label}
-          </span>
+          {variantLimit.mode === 'x' ? (
+            <>
+              <span
+                className={`counter text-[11px] tabular-nums ${
+                  overLimit ? 'font-medium text-red-400' : 'text-neutral-500'
+                }`}
+              >
+                {charCount} / {X_LIMIT} · {wordCount}w
+              </span>
+              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${TONE_CLASSES[platformStatus.tone]}`}>
+                {platformStatus.label}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="counter text-[11px] tabular-nums text-neutral-500">
+                {charCount.toLocaleString()} chars · {wordCount}w
+              </span>
+              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${RANGE_TONE_CLASSES[rangeStatus.tone]}`}>
+                {rangeStatus.label}
+              </span>
+            </>
+          )}
 
           <button
             type="button"
@@ -487,7 +536,13 @@ export default function DraftCard({ variant, text, onChange, onToast, onRefine, 
         </div>
       </div>
 
-      <FeedPreviewModal open={previewOpen} onClose={() => setPreviewOpen(false)} text={text} label={meta.label} />
+      <FeedPreviewModal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        text={text}
+        label={meta.label}
+        variant={variant}
+      />
       <ThreadUnpackModal
         open={threadOpen}
         onClose={() => setThreadOpen(false)}

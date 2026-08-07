@@ -35,19 +35,28 @@ function enforceMaxChars(text, maxChars) {
   return text.slice(0, maxChars - 1).trimEnd() + '…';
 }
 
+// "Short X Post" (and any future hard-cap output style) is meant to force
+// a single-tweet fit — appropriate for the short/scannable variant,
+// actively destructive for the long-form ones (Strategic Insight,
+// Story & Lesson: 800-1,500 and 400-700 char targets respectively), which
+// would get gutted mid-thought by a 200-char cap. Exempt those two from
+// every output style's character cap; every other variant (Tactical
+// Breakdown, and both Angle Matrix takes) is capped as before.
+const CAP_EXEMPT_KEYS = new Set(['strategicInsight', 'storyLesson']);
+
 // Sanitizes Unicode/quotes, runs the banned-language safety net, then caps
-// length for the active output style. Applied identically to the AI and
-// mock paths so a model slip-up (or the mock engine's own truncation
-// quirks) never reaches the UI.
-function finalizeSingle(text, outputStyleId) {
-  const maxChars = getOutputStyle(outputStyleId).maxChars;
+// length for the active output style (unless `key` is cap-exempt — see
+// above). Applied identically to the AI and mock paths so a model slip-up
+// never reaches the UI.
+function finalizeSingle(text, outputStyleId, key) {
+  const maxChars = CAP_EXEMPT_KEYS.has(key) ? undefined : getOutputStyle(outputStyleId).maxChars;
   return enforceMaxChars(stripBannedLanguage(sanitizeText(text)), maxChars);
 }
 
 function finalizeDrafts(drafts, outputStyleId) {
   const final = {};
   for (const key of Object.keys(drafts)) {
-    final[key] = finalizeSingle(drafts[key], outputStyleId);
+    final[key] = finalizeSingle(drafts[key], outputStyleId, key);
   }
   return final;
 }
@@ -119,7 +128,7 @@ export async function generateDrafts(raw, persona, inputMode = 'auto', outputSty
   } catch (err) {
     console.warn('Live AI generation failed, falling back to mock templates:', err);
     return {
-      drafts: finalizeDrafts(generateMockDrafts(mockRaw, persona, outputStyle), outputStyle),
+      drafts: finalizeDrafts(generateMockDrafts(mockRaw, persona), outputStyle),
       source: 'mock',
       error: err instanceof Error ? err.message : String(err),
       linkNotices: notices,
@@ -142,7 +151,7 @@ export async function generateAngleMatrix(raw, persona, inputMode = 'auto', outp
   } catch (err) {
     console.warn('Live AI angle-matrix generation failed, falling back to mock templates:', err);
     return {
-      drafts: finalizeDrafts(generateAngleMatrixMock(mockRaw, persona, outputStyle), outputStyle),
+      drafts: finalizeDrafts(generateAngleMatrixMock(mockRaw, persona), outputStyle),
       source: 'mock',
       error: err instanceof Error ? err.message : String(err),
       linkNotices: notices,
@@ -156,18 +165,20 @@ export async function generateAngleMatrix(raw, persona, inputMode = 'auto', outp
 // focused single-draft refine endpoint. Same graceful mock fallback as
 // full generation: missing key or any live failure falls back to a
 // mechanical heuristic rather than leaving the card unchanged with no
-// explanation.
-export async function refineDraft(text, modifierId, persona, outputStyle = 'balanced') {
+// explanation. `variant` is passed through to finalizeSingle so a
+// cap-exempt card (Strategic Insight, Story & Lesson) stays exempt even
+// when refined under a hard-cap output style like "Short X Post".
+export async function refineDraft(text, modifierId, persona, outputStyle = 'balanced', variant) {
   const modifier = getDraftModifier(modifierId);
   if (!modifier) throw new Error(`Unknown draft modifier: ${modifierId}`);
 
   try {
     const refined = await refineDraftWithAI(text, modifier.instruction, persona);
-    return { text: finalizeSingle(refined, outputStyle), source: 'ai' };
+    return { text: finalizeSingle(refined, outputStyle, variant), source: 'ai' };
   } catch (err) {
     console.warn('Live AI refine failed, falling back to a mock heuristic:', err);
     return {
-      text: finalizeSingle(refineDraftMock(text, modifierId), outputStyle),
+      text: finalizeSingle(refineDraftMock(text, modifierId), outputStyle, variant),
       source: 'mock',
       error: err instanceof Error ? err.message : String(err),
     };

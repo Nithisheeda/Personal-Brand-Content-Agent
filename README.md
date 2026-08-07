@@ -1,9 +1,10 @@
 # Personal Brand Content Agent (Engine 1) — V0.3 Studio
 
 A dark-mode React + Vite + Tailwind app that turns dropped knowledge (links, raw
-thoughts, quotes, case notes, voice notes) into three distinct post drafts —
-Analytical, Philosophical, and Punchy Builder — through an editable approval
-bench with an X/Twitter character counter and copy-to-clipboard.
+thoughts, quotes, case notes, voice notes) into three ready-to-publish, platform-
+native drafts — Strategic Insight (LinkedIn long-form), Tactical Breakdown
+(X/thread-scannable), and Story & Lesson (personal narrative) — through an
+editable approval bench with per-variant character targets and copy-to-clipboard.
 
 The UI is a single-screen "Studio" layout on desktop: Persona Presets + Drop
 Zone on the left, the three draft cards stacked on the right, sized to fit a
@@ -147,50 +148,74 @@ doesn't fall off a cliff when there's no API key:
 - **No summarization opens.** Drafts are banned from opening with a
   dictionary-style definition ("X is a Y that...") or a meta-summary ("In
   this article, the author discusses..."). Every draft must open with a
-  hook — a counter-intuitive observation, a bold thesis, a sharp trade-off,
-  or a genuine (non-rhetorical) question.
-- **"So what?" over summary.** At most ~20% of a draft re-grounds the
-  reader in the source fact; the rest is implication, friction, trade-offs,
-  and trajectory. Everything is filtered through the active Mental Models
-  and Voice & Tone Drivers from the Persona panel, not just the topic tags.
-- **Three angles, not three tones.** Analytical = structure/mechanics/unit
-  economics/incentives. Philosophical = human behavior, centralized vs.
-  decentralized control, leverage, historical parallels. Punchy Builder =
-  execution, shipping velocity, utility vs. hype, builder takeaways.
+  sharp line naming a specific problem, shift, or claim — never a generic
+  setup like "In today's fast-paced world."
+- **Preserve substance, elevate delivery.** The model is explicitly told to
+  extract the core insight from raw, low-effort input (a voice-note
+  transcript, a quick project update) and filter out fluff — but never
+  alter the underlying facts or invent a detail not present in or
+  reasonably inferable from the source.
+- **Three platform formats, not three tones on the same shape.** See
+  "Platform Formats mode" below — each variant targets a different length
+  and structure, not just a different voice on the same post.
 - **Banned language** (`src/lib/writingRules.js`) — a shared list of AI
-  transitions/corporate buzzwords ("furthermore," "delve," "game-changer,"
-  "unlock," ...) and closing engagement bait ("thoughts?", "agree?", "drop a
-  comment") is both baked into the system prompt *and* stripped by a regex
-  safety net (`stripBannedLanguage`) applied to every draft — AI or mock —
-  as the last step in `generateDrafts.js`, on top of whatever the user adds
-  in their own Anti-Patterns box.
+  transitions/corporate buzzwords ("furthermore," "delve," "testament,"
+  "transformative," ...) and closing engagement bait ("thoughts?", "agree?",
+  "drop a comment") is both baked into the system prompt *and* stripped by a
+  regex safety net (`stripBannedLanguage`) applied to every draft — AI or
+  mock — as the last step in `generateDrafts.js`, on top of whatever the
+  user adds in their own Anti-Patterns box. That list is an exact-phrase
+  match, not "strip any sentence ending in '?'" — Strategic Insight's
+  required topic-specific closing question survives it untouched; only the
+  generic filler phrases get removed.
 
 The live AI path also runs with adaptive thinking at `effort: "high"`
 (up from a fast, thinking-disabled pass) — worth the extra latency for the
-analytical depth this is meant to produce.
+depth this is meant to produce.
 
-## Angle Matrix mode
+## Platform Formats mode (default)
 
-A **Mode** toggle in the Drop Zone (`src/components/DropZone.jsx`) switches
-between two generation modes, persisted as `engine1.genMode`:
+The default generation mode produces three platform-native formats for the
+same underlying input, not three angles of analysis on it:
 
-- **Standard Takes** (default) — the Analytical, Philosophical, and Punchy
-  Builder lenses described above.
+- **Strategic Insight** (LinkedIn long-form, 800–1,500 chars) — a sharp
+  hook naming a specific problem, a thorough body developing the reasoning,
+  and a mandatory closing CTA that's a sharp, topic-specific question tied
+  to the subject matter ("How does your team handle edge-case validation in
+  production?") — generic engagement bait ("Thoughts?", "Agree?") is
+  explicitly banned for this variant specifically, on top of the general
+  banned-language list.
+- **Tactical Breakdown** (X/thread-scannable, 200–400 chars) — punchy
+  bullet points, a "Before vs. After," or a numbered list of concrete steps.
+  Immediate utility, zero throat-clearing.
+- **Story & Lesson** (personal narrative, 400–700 chars) — the human side:
+  behind-the-scenes decision-making, an unexpected challenge, a personal
+  reflection. Understated — earn the insight, don't announce it.
+
+Because Strategic Insight and Story & Lesson are long-form by design, they
+don't get the X/280 "Over limit" badge every card used to show — see
+"Platform character & word counts" below for how that's handled per
+variant. A **Mode** toggle in the Drop Zone (`src/components/DropZone.jsx`,
+persisted as `engine1.genMode`) switches to **Angle Matrix** instead when
+psychological-angle variation (rather than platform-format variation) is
+what's wanted:
+
 - **Angle Matrix** — the same source material filtered through three
-  distinct *psychological approaches to persuasion* instead: **Story-Driven**
+  distinct *psychological approaches to persuasion*: **Story-Driven**
   (a concrete scene, a narrative arc, emotional stakes), **Data/Analytical**
   (evidence, base rates, structural rigor, no anecdotes standing in for
   data), and **Contrarian/Bold** (the unhedged, substantively minority
   reading of the material). Each card carries a colored "Angle" badge in its
-  header so the mode is visually unmistakable from Standard Takes.
+  header so the mode is visually unmistakable from Platform Formats.
 
 Switching modes resets the current drafts (the two modes produce
-differently-shaped draft objects) and re-generating calls
-`generateAngleMatrix()` in `generateDrafts.js` — same live-AI-with-mock-
-fallback pipeline, sanitization, and banned-language stripping as everything
-else. History entries record which mode produced them (`genMode`) so
-**View** and **Copy** from the History Drawer restore the correct mode and
-labels.
+differently-shaped draft objects — see `src/lib/genModes.js`, the shared
+source of truth both `App.jsx` and `exportHistory.js` read from) and
+re-generating calls `generateAngleMatrix()` in `generateDrafts.js` — same
+live-AI-with-mock-fallback pipeline, sanitization, and banned-language
+stripping as everything else. History entries record which mode produced
+them (`genMode`) so **View**, **Copy**, and every export format from the
+History Drawer restore/format the correct mode and labels.
 
 ## Generation history
 
@@ -226,13 +251,17 @@ The segmented control under the header title (`src/components/StyleSwitcher.jsx`
 persisted as `engine1.outputStyle`) picks a "primary output style" —
 Balanced (default), Analytical, Punchy Builder, or Short X Post — that takes
 effect on the *next* generation, no trip to Settings required. It doesn't
-change which three takes get generated, it re-weights how they're written:
-the live AI path gets an extra system-prompt instruction block
+change which three variants get generated, it re-weights how they're
+written: the live AI path gets an extra system-prompt instruction block
 (`src/lib/outputStyles.js`), and "Short X Post" additionally applies a hard
 200-character cap enforced as the very last step in `generateDrafts.js` —
 after sanitization, so a "…"-to-"..." expansion can't push a draft back over
 the cap — on both the AI and mock paths, since asking the model to self-
-limit isn't itself a guarantee.
+limit isn't itself a guarantee. That cap skips Strategic Insight and
+Story & Lesson specifically (`CAP_EXEMPT_KEYS` in `generateDrafts.js`) —
+forcing an 800-1,500-char LinkedIn post down to 200 chars would gut it, not
+shorten it; only Tactical Breakdown (and both Angle Matrix takes) actually
+get capped by this style.
 
 **+ New Preset** opens a small form (`src/components/PresetCreator.jsx`) to
 save your own: a name, a style directive (injected into the prompt exactly
@@ -244,10 +273,22 @@ style (history entries, the mock-path cap, etc.).
 
 ## Platform character & word counts
 
-Every draft card shows a live `chars / 280 · Nw` counter plus a platform
-readiness badge: green **X-ready** (≤240 chars), amber **Near limit**
-(241–280), or red **Over limit** (>280) — recalculated on every keystroke
-while editing a draft inline.
+The badge is variant-aware (`VARIANT_LIMITS` in `src/components/DraftCard.jsx`),
+since only Tactical Breakdown and both Angle Matrix takes are meant to fit a
+single X post — Strategic Insight (800–1,500 chars) and Story & Lesson
+(400–700 chars) are long-form by design and would show a permanently
+meaningless "Over limit" if held to the same 280-char yardstick:
+
+- **Tactical Breakdown, Story-Driven, Data/Analytical, Contrarian/Bold** —
+  a live `chars / 280 · Nw` counter plus a platform readiness badge: green
+  **X-ready** (≤240 chars), amber **Near limit** (241–280), or red
+  **Over limit** (>280).
+- **Strategic Insight, Story & Lesson** — a plain `N chars · Nw` counter
+  plus a neutral target-range chip: green **In target range**, amber
+  **Under target** or **Over target** relative to that variant's own
+  800–1,500 / 400–700 range — informational, never an alarm.
+
+Both recalculate on every keystroke while editing a draft inline.
 
 ## Mobile output actions
 
@@ -292,6 +333,12 @@ would actually look dropped into a feed, not just as raw text in a textarea:
   with a live per-tweet character count.
 - **Markdown** — a clean monospace read of the raw draft, for dropping into
   a blog post or newsletter.
+
+The modal opens to whichever tab actually matters for that card's format
+(`defaultTabFor()` in `FeedPreviewModal.jsx`): **LinkedIn Feed** for
+Strategic Insight — where the 140-char fold is realistically going to bite,
+since its whole point is a long-form body — and every other variant
+including Story & Lesson, and **X Thread** for Tactical Breakdown.
 
 ## Hook & CTA alternative matrix
 

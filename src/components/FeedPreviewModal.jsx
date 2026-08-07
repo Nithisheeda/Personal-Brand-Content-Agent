@@ -136,8 +136,16 @@ function MarkdownPreview({ text }) {
   );
 }
 
-export default function FeedPreviewModal({ open, onClose, text, label }) {
-  const [tab, setTab] = useState('linkedin');
+// Default tab per variant: Tactical Breakdown is thread-native, so its
+// preview should open straight to the X Thread tab; every other variant
+// (including Strategic Insight, whose 140-char fold is the whole point of
+// wiring this) defaults to the LinkedIn tab.
+function defaultTabFor(variant) {
+  return variant === 'tacticalBreakdown' ? 'x' : 'linkedin';
+}
+
+export default function FeedPreviewModal({ open, onClose, text, label, variant }) {
+  const [tab, setTab] = useState(() => defaultTabFor(variant));
 
   if (!open) return null;
 

@@ -20,23 +20,28 @@ export const BUILTIN_OUTPUT_STYLES = [
   {
     id: 'analytical',
     label: 'Analytical',
-    description: 'Bias every draft toward structural, mechanics-first reasoning.',
+    description: 'Bias every variant toward structural, mechanics-first reasoning.',
     promptInstruction:
-      'PRIMARY OUTPUT STYLE FOR THIS RUN: Analytical-leaning. Even the philosophical and punchy drafts should lean harder into structural, mechanics-first reasoning than usual, while still keeping their own distinct angle from Rule 3.',
+      'PRIMARY OUTPUT STYLE FOR THIS RUN: Analytical-leaning. Even Story & Lesson and Tactical Breakdown should lean harder into structural, mechanics-first reasoning than usual, while still keeping their own distinct format and target length from Rule 2.',
   },
   {
     id: 'punchy',
     label: 'Punchy Builder',
-    description: 'Bias every draft toward short, aggressive, execution-focused language.',
+    description: 'Bias every variant toward short, aggressive, execution-focused language.',
     promptInstruction:
-      'PRIMARY OUTPUT STYLE FOR THIS RUN: Punchy Builder-leaning. Even the analytical and philosophical drafts should read shorter and more aggressive than usual, while still keeping their own distinct angle from Rule 3.',
+      'PRIMARY OUTPUT STYLE FOR THIS RUN: Punchy Builder-leaning. Even Strategic Insight and Story & Lesson should read more direct and aggressive than usual, while still keeping their own distinct format and target length from Rule 2.',
   },
   {
     id: 'short-x',
     label: 'Short X Post',
-    description: 'Hard-cap every draft at 200 characters for guaranteed single-post fit.',
+    // The hard cap below is applied mechanically in generateDrafts.js's
+    // finalizeDrafts(), which exempts the long-form variants (Strategic
+    // Insight, Story & Lesson) from any style's cap — forcing an 800-1,500
+    // char LinkedIn post down to 200 chars would gut it, not shorten it.
+    // Tactical Breakdown and both Angle Matrix takes are still capped.
+    description: 'Hard-cap the short-form variant(s) at 200 characters — exempts Strategic Insight & Story & Lesson.',
     promptInstruction:
-      'PRIMARY OUTPUT STYLE FOR THIS RUN: Short X Post. Every draft must fit comfortably as a single X/Twitter post — hard cap each draft at 200 characters total, no exceptions, even if it means cutting supporting detail.',
+      'PRIMARY OUTPUT STYLE FOR THIS RUN: Short X Post. Tactical Breakdown must fit comfortably as a single X/Twitter post — hard cap it at 200 characters total, no exceptions, even if it means cutting supporting detail. Strategic Insight and Story & Lesson keep their own target lengths from Rule 2 — this style does not shorten those two.',
     maxChars: 200,
   },
 ];
