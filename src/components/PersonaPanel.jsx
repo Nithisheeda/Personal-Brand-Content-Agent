@@ -42,24 +42,33 @@ export default function PersonaPanel({ persona, onChange, open, onToggle, onToas
 
   return (
     <div className="relative shrink-0">
-      <button
-        onClick={onToggle}
-        className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-neutral-900/60 px-4 py-2.5 shadow-lg shadow-black/20 backdrop-blur transition hover:border-white/20"
-      >
-        <div className="flex min-w-0 items-center gap-2 text-left">
-          <span className="text-xs font-semibold tracking-wide text-white">Persona Presets</span>
+      {/* Starter lives on the always-visible bar: tucked inside the
+          expanded panel it could be scrolled out of sight. */}
+      <div className="flex w-full items-center gap-2 rounded-xl border border-white/10 bg-neutral-900/60 pr-2 shadow-lg shadow-black/20 backdrop-blur transition hover:border-white/20">
+        <button onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-2 py-2.5 pl-4 text-left">
+          <span className="shrink-0 whitespace-nowrap text-xs font-semibold tracking-wide text-white">Persona Presets</span>
           <span className="truncate text-[11px] text-neutral-500">
             {persona.interests.length + persona.tones.length + persona.mentalModels.length} tags active
           </span>
-        </div>
-        <svg
-          className={`h-4 w-4 shrink-0 text-neutral-500 transition-transform ${open ? 'rotate-180' : ''}`}
-          viewBox="0 0 20 20"
-          fill="currentColor"
+        </button>
+        <button
+          type="button"
+          onClick={() => setStarterOpen(true)}
+          title="Start from a template, or answer 5 quick questions"
+          className="shrink-0 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-medium text-indigo-300 transition hover:border-indigo-400/50 hover:bg-indigo-500/20 active:scale-95"
         >
-          <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.08 1.04l-4.25 4.25a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clipRule="evenodd" />
-        </svg>
-      </button>
+          ✦ Persona Starter
+        </button>
+        <button type="button" onClick={onToggle} aria-label={open ? 'Collapse persona' : 'Expand persona'} className="shrink-0 p-1.5">
+          <svg
+            className={`h-4 w-4 text-neutral-500 transition-transform ${open ? 'rotate-180' : ''}`}
+            viewBox="0 0 20 20"
+            fill="currentColor"
+          >
+            <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.08 1.04l-4.25 4.25a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+          </svg>
+        </button>
+      </div>
 
       {open && (
         <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-[70vh] space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-neutral-900/95 p-4 shadow-2xl shadow-black/40 backdrop-blur">

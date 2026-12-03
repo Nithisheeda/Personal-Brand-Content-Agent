@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import DropZone from './components/DropZone.jsx';
 import PersonaPanel from './components/PersonaPanel.jsx';
 import DraftCard from './components/DraftCard.jsx';
@@ -6,6 +6,8 @@ import SettingsModal from './components/SettingsModal.jsx';
 import ToastStack from './components/ToastStack.jsx';
 import HistoryDrawer from './components/HistoryDrawer.jsx';
 import SignalFeedDrawer from './components/SignalFeedDrawer.jsx';
+import AiStatusChip from './components/AiStatusChip.jsx';
+import { getAiStatus } from './lib/aiClient.js';
 import StyleSwitcher from './components/StyleSwitcher.jsx';
 import { generateDrafts, refineDraft, generateAlternatives, generateAngleMatrix, generateThread, generateImagePrompt } from './lib/generateDrafts.js';
 import { useLocalStorage } from './hooks/useLocalStorage.js';
@@ -37,6 +39,17 @@ export default function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState(() => loadHistory());
   const [signalOpen, setSignalOpen] = useState(false);
+  const [aiStatus, setAiStatus] = useState({ mode: 'checking' });
+
+  const refreshAiStatus = () => {
+    getAiStatus().then(setAiStatus);
+  };
+
+  // Check the AI connection once on load, so the header says whether
+  // drafts will be live before you generate anything.
+  useEffect(() => {
+    refreshAiStatus();
+  }, []);
   const [inbox, setInbox] = useState(() => loadInbox());
   const newInboxCount = inbox.filter((e) => e.status === 'new').length;
   const [outputStyle, setOutputStyle] = useLocalStorage('engine1.outputStyle', 'balanced');
@@ -55,6 +68,9 @@ export default function App() {
       );
       setDrafts(result);
       setGenStatus({ source, error });
+      // A real generation is the only true test of a key — record it.
+      if (source === 'ai') setAiStatus((s) => ({ ...s, verified: true, lastError: null }));
+      else if (error && aiStatus.mode !== 'offline') setAiStatus((s) => ({ ...s, verified: false, lastError: error }));
       setLinkNotices(notices || []);
       setHasGenerated(true);
       saveHistoryEntry({ input, persona, outputStyle, drafts: result, source, genMode });
@@ -220,6 +236,7 @@ export default function App() {
             </h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            <AiStatusChip status={aiStatus} onClick={() => setSettingsOpen(true)} />
             {hasGenerated && genStatus && (
               <span
                 className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
@@ -353,7 +370,10 @@ export default function App() {
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        onSaved={(message) => showToast(message)}
+        onSaved={(message) => {
+          showToast(message);
+          refreshAiStatus();
+        }}
       />
       <HistoryDrawer
         open={historyOpen}

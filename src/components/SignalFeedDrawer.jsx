@@ -299,7 +299,7 @@ export default function SignalFeedDrawer({ open, onClose, persona, inbox, onInbo
               ) : !visibleItems.length ? (
                 <p className="mt-8 text-center text-xs text-neutral-600">
                   {feed?.items?.length
-                    ? 'Nothing matched your niche today. Try "Everything", or add interests to your Persona.'
+                    ? 'Nothing small-business-specific in today\'s news. Try "Everything" and use "Add SMB angles" to spot what still matters.'
                     : feed
                       ? "Couldn't load any sources right now. Try Refresh in a minute."
                       : 'Open the feed to load it.'}

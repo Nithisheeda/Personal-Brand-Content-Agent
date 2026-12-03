@@ -57,6 +57,14 @@ function corsHeaders(origin: string | null): Record<string, string> {
     : {};
 }
 
+function isHealthCheck(payload: string): boolean {
+  try {
+    return JSON.parse(payload)?.health === true;
+  } catch {
+    return false;
+  }
+}
+
 export default async function handler(req: Request): Promise<Response> {
   const origin = req.headers.get('origin');
 
@@ -77,13 +85,6 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    return jsonResponse(
-      { error: 'Server is missing ANTHROPIC_API_KEY — set it in the Vercel project environment variables.' },
-      500,
-      corsHeaders(origin)
-    );
-  }
 
   let payload: string;
   try {
@@ -91,6 +92,21 @@ export default async function handler(req: Request): Promise<Response> {
     if (!payload) throw new Error('empty body');
   } catch {
     return jsonResponse({ error: 'Request body must be JSON matching the Anthropic Messages API.' }, 400, corsHeaders(origin));
+  }
+
+  // Health check for the app's AI status indicator: { "health": true }
+  // answers whether a server key is configured — never the key itself,
+  // and without calling Anthropic (so it costs nothing).
+  if (isHealthCheck(payload)) {
+    return jsonResponse({ ok: true, configured: Boolean(apiKey) }, 200, corsHeaders(origin));
+  }
+
+  if (!apiKey) {
+    return jsonResponse(
+      { error: 'Server is missing ANTHROPIC_API_KEY — set it in the Vercel project environment variables.' },
+      500,
+      corsHeaders(origin)
+    );
   }
 
   let upstream: Response;

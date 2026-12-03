@@ -68,10 +68,30 @@ A Vercel Edge Function that does exactly one job: validate, then forward.
   status/body/content-type straight back — the proxy never inspects or
   rewrites the payload beyond that.
 
-**Local dev note:** plain `npm run dev` (just Vite) doesn't serve `/api/*`
-routes — tier 2 will 404 and fall straight through to tier 3 (mock). To
-exercise the proxy locally, run `vercel dev` instead (needs the Vercel CLI
-and `ANTHROPIC_API_KEY` set in your local environment or `.env`).
+**Local dev:** `npm run dev` mirrors `/api/claude` (and `/api/feed`) with
+dev-only middleware in `vite.config.js`, so the server-key path works on
+your own machine too: put `ANTHROPIC_API_KEY=sk-ant-...` in a local `.env`
+and restart. The key stays in the Node dev process — it isn't `VITE_`-
+prefixed, so it's never sent to the browser. No `vercel dev` needed.
+
+### Is AI live? — the header status chip
+
+A chip in the header (`src/components/AiStatusChip.jsx`) shows the AI
+connection as soon as the app loads, before you generate anything:
+
+| Chip | Meaning |
+|---|---|
+| **AI ready · your key** | A key is saved in Settings. |
+| **AI ready · server key** | No personal key, but the server (`ANTHROPIC_API_KEY` on Vercel, or in your local `.env`) has one. |
+| **AI live** | Your last generation actually came back from Claude — confirmed working. |
+| **AI error** | A key is set, but the last live call failed (wrong key, no credit, network) — drafts fell back to mock. Hover for the reason. |
+| **AI off** | No key anywhere — drafts will be mock templates. Hover for how to fix it. |
+
+"Ready" means a key is *configured*; only a real generation proves it
+*works*, which is why it flips to "AI live" or "AI error" after one.
+Clicking the chip opens Settings. The server check is a `{ "health": true }`
+POST to `/api/claude`, answered with just `{ configured: true|false }` —
+never the key, and without calling Anthropic, so it costs nothing.
 
 ### Configuration
 
@@ -109,9 +129,10 @@ restored on refresh.
 ### Persona Starter (don't know your persona yet?)
 
 Most people can't name their own "mental models" or "anti-patterns" up
-front. The **"Not sure what to put here?"** button at the top of the
-expanded Persona panel (`src/components/PersonaStarterModal.jsx`) offers two
-ways in:
+front. The **✦ Persona Starter** button on the Persona Presets bar (always
+visible, no need to expand the panel; also repeated at the top of the
+expanded panel) opens `src/components/PersonaStarterModal.jsx`, which offers
+two ways in:
 
 - **Start from a template** (`src/lib/personaTemplates.js`) — currently
   *Local AI tools for small businesses*, a ready-made persona for building
@@ -145,11 +166,20 @@ under *Sources*):
   source *ids*, never URLs, so the endpoint can't be used as an open proxy.
   One failing source never fails the feed — the status line reports how
   many loaded and hovering it lists which didn't.
-- **For my niche** ranks items against a small-business / local-AI
-  vocabulary plus your Persona interests (`src/lib/signalFeed.js`). An item
-  needs at least **two distinct** keyword matches to count — a single
-  generic word like "chatbot" was pulling in consumer celebrity apps.
-  **Everything** shows the unfiltered feed.
+- **For my niche** (`src/lib/signalFeed.js`) matches *concepts*, not raw
+  words — spelling variants ("agent"/"agents", "open source"/"open-source")
+  count once. Concepts come in two tiers: **strong** ones specific to the
+  niche (small businesses and their owners, bookkeeping/invoicing,
+  scheduling/booking, CRMs, no-code tools, self-hosted/local models,
+  SMB industries like clinics, salons, retail, Shopify) and **weak** generic
+  AI-news ones ("agents", "cost", "automation", "open source") plus your
+  Persona interests. An item is niche only with **at least one strong
+  concept plus a second signal**. On real TechCrunch/Verge headlines, two
+  generic words were enough to make general AI news look niche; this rule
+  hides those while keeping e.g. "Shopify ships AI agents that answer
+  customer emails for merchants". Expect a short niche list on days when
+  the big outlets only run general AI news — the small-business sources
+  carry most of it. **Everything** shows the unfiltered feed.
 - **Add SMB angles** asks live AI for one plain sentence per visible item:
   *so what does this mean for a small business owner?* It's allowed to say
   "Low relevance". There's deliberately **no mock fallback** here — a

@@ -83,6 +83,53 @@ async function callClaudeViaProxy(payload) {
   return parsed;
 }
 
+// Which AI path the app will use right now, for the header status chip —
+// checked up front so you know before generating. Returns:
+//   { mode: 'user-key' }                — your own key from Settings
+//   { mode: 'proxy' }                   — the server key behind /api/claude
+//   { mode: 'offline', reason: '...' }  — neither; drafts will be mock
+// "configured" isn't "verified": a wrong or out-of-credit key only shows
+// up on the first real call (the chip then switches to an error state).
+export async function getAiStatus() {
+  if (getStoredApiKey()) return { mode: 'user-key' };
+
+  let response;
+  try {
+    response = await fetch(PROXY_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ health: true }),
+    });
+  } catch {
+    return { mode: 'offline', reason: "Can't reach the AI server. Add your own key in Settings." };
+  }
+
+  if (response.status === 404) {
+    return {
+      mode: 'offline',
+      reason: 'No AI server here. Add your own key in Settings, or set ANTHROPIC_API_KEY in .env and restart npm run dev.',
+    };
+  }
+  if (response.status === 403) {
+    return { mode: 'offline', reason: "The AI server doesn't allow this site. Check ALLOWED_ORIGIN in Vercel." };
+  }
+  if (!response.ok) return { mode: 'offline', reason: `AI server responded with ${response.status}.` };
+
+  try {
+    const body = await response.json();
+    if (body.configured) return { mode: 'proxy' };
+    const isLocal = /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
+    return {
+      mode: 'offline',
+      reason: isLocal
+        ? 'No ANTHROPIC_API_KEY in your local .env. Add it there and restart npm run dev, or add your own key in Settings.'
+        : 'The server has no ANTHROPIC_API_KEY set. Add it in Vercel → Settings → Environment Variables and redeploy, or add your own key in Settings.',
+    };
+  } catch {
+    return { mode: 'offline', reason: 'The AI server returned an unreadable response.' };
+  }
+}
+
 // Single chokepoint every live call below routes through. A user's own
 // key (Settings) calls the Anthropic API directly via the SDK — this
 // browser talks straight to api.anthropic.com. With no user key, the
