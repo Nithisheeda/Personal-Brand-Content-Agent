@@ -6,6 +6,7 @@ import {
   generateAngleMatrixMock,
   generateThreadMock,
   generateImagePromptMock,
+  generatePersonaMock,
 } from './mockDrafts.js';
 import {
   generateDraftsWithAI,
@@ -15,6 +16,8 @@ import {
   generateAngleMatrixWithAI,
   generateThreadWithAI,
   generateImagePromptWithAI,
+  generatePersonaWithAI,
+  generateFeedAnglesWithAI,
 } from './aiClient.js';
 import { parseUrl } from './parseUrl.js';
 import { sanitizeText } from './sanitize.js';
@@ -267,5 +270,64 @@ export async function generateImagePrompt(text, persona) {
       source: 'mock',
       error: err instanceof Error ? err.message : String(err),
     };
+  }
+}
+
+// Cleans one persona tag list: sanitized, deduped (case-insensitive),
+// non-empty, capped — whatever produced it.
+function cleanTags(tags, max = 6) {
+  const seen = new Set();
+  return (tags || [])
+    .map((t) => sanitizeText(String(t)).trim())
+    .filter((t) => {
+      const key = t.toLowerCase();
+      if (!t || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, max);
+}
+
+// Persona Starter: builds the four Persona Panel fields from a few
+// plain-language answers. Live AI first, local heuristic fallback (which
+// only reuses the user's own words).
+export async function generatePersonaFromAnswers(answers) {
+  const finalize = (p) => ({
+    interests: cleanTags(p.interests),
+    tones: cleanTags(p.tones),
+    mentalModels: cleanTags(p.mentalModels, 5),
+    antiPatterns: sanitizeText(p.antiPatterns || '').trim(),
+  });
+
+  try {
+    return { persona: finalize(await generatePersonaWithAI(answers)), source: 'ai' };
+  } catch (err) {
+    console.warn('Live AI persona generation failed, falling back to a local heuristic:', err);
+    return {
+      persona: finalize(generatePersonaMock(answers)),
+      source: 'mock',
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+// Signal Feed: one "so what for a small business owner?" note per item,
+// keyed by item id. No mock fallback on purpose — a template can't know
+// what a news item means for a business, and a fake note would be worse
+// than none. On failure this returns no notes plus the error.
+export async function generateFeedAngles(items, persona) {
+  if (!items.length) return { notes: {}, source: 'ai' };
+  try {
+    const angles = await generateFeedAnglesWithAI(items, persona);
+    const ids = new Set(items.map((i) => i.id));
+    const notes = Object.fromEntries(
+      angles
+        .filter((a) => ids.has(a.id) && a.note?.trim())
+        .map((a) => [a.id, stripBannedLanguage(sanitizeText(a.note)).trim()])
+    );
+    return { notes, source: 'ai' };
+  } catch (err) {
+    console.warn('Live AI feed angles failed:', err);
+    return { notes: {}, source: 'mock', error: err instanceof Error ? err.message : String(err) };
   }
 }

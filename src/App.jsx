@@ -5,6 +5,7 @@ import DraftCard from './components/DraftCard.jsx';
 import SettingsModal from './components/SettingsModal.jsx';
 import ToastStack from './components/ToastStack.jsx';
 import HistoryDrawer from './components/HistoryDrawer.jsx';
+import SignalFeedDrawer from './components/SignalFeedDrawer.jsx';
 import StyleSwitcher from './components/StyleSwitcher.jsx';
 import { generateDrafts, refineDraft, generateAlternatives, generateAngleMatrix, generateThread, generateImagePrompt } from './lib/generateDrafts.js';
 import { useLocalStorage } from './hooks/useLocalStorage.js';
@@ -12,6 +13,7 @@ import { useToast } from './hooks/useToast.js';
 import { loadHistory, saveHistoryEntry, deleteHistoryEntry, updateHistoryEntry } from './lib/history.js';
 import { sendWebhook } from './lib/webhook.js';
 import { GEN_MODES, emptyDraftsFor } from './lib/genModes.js';
+import { loadInbox, updateInboxEntry, buildDraftInput } from './lib/inbox.js';
 
 const DEFAULT_PERSONA = {
   interests: ['AI/Technology', 'Philosophy', 'Business Case Studies'],
@@ -34,6 +36,9 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState(() => loadHistory());
+  const [signalOpen, setSignalOpen] = useState(false);
+  const [inbox, setInbox] = useState(() => loadInbox());
+  const newInboxCount = inbox.filter((e) => e.status === 'new').length;
   const [outputStyle, setOutputStyle] = useLocalStorage('engine1.outputStyle', 'balanced');
   const { toasts, showToast } = useToast();
 
@@ -143,6 +148,17 @@ export default function App() {
     }
   };
 
+  // Weekly Inbox → Drop Zone. Marks the idea as drafted and loads the
+  // user's take (plus the news item as context) for a normal Generate.
+  const handleDraftFromInbox = (entry) => {
+    updateInboxEntry(entry.id, { status: 'used' });
+    setInbox(loadInbox());
+    setInput(buildDraftInput(entry));
+    setInputMode('auto');
+    setSignalOpen(false);
+    showToast('Loaded into the Drop Zone — hit Generate when ready');
+  };
+
   const handleViewHistoryEntry = (entry) => {
     const mode = entry.genMode || 'standard';
     setInput(entry.input);
@@ -218,6 +234,23 @@ export default function App() {
             )}
             <button
               type="button"
+              onClick={() => setSignalOpen(true)}
+              aria-label="Open signal feed"
+              title="Signal Feed & weekly Inbox"
+              className="relative -m-1.5 rounded-lg p-1.5 text-neutral-500 transition hover:text-white active:scale-95"
+            >
+              <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                <path d="M3.75 3a.75.75 0 00-.75.75v.5c0 .414.336.75.75.75H4c6.075 0 11 4.925 11 11v.25c0 .414.336.75.75.75h.5a.75.75 0 00.75-.75V16C17 8.82 11.18 3 4 3h-.25z" />
+                <path d="M3 8.75A.75.75 0 013.75 8H4a8 8 0 018 8v.25a.75.75 0 01-.75.75h-.5a.75.75 0 01-.75-.75V16a6 6 0 00-6-6h-.25A.75.75 0 013 9.25v-.5zM7 15a2 2 0 11-4 0 2 2 0 014 0z" />
+              </svg>
+              {newInboxCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-500 px-1 text-[9px] font-semibold text-white">
+                  {newInboxCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
               onClick={() => setHistoryOpen(true)}
               aria-label="Open history"
               title="Generation history"
@@ -260,6 +293,7 @@ export default function App() {
             onChange={setPersona}
             open={personaOpen}
             onToggle={() => setPersonaOpen((o) => !o)}
+            onToast={showToast}
           />
           <DropZone
             value={input}
@@ -330,6 +364,15 @@ export default function App() {
         onDelete={handleDeleteHistoryEntry}
         onUpdateEntry={handleUpdateHistoryEntry}
         onSendWebhook={handleSendWebhookEntry}
+        onToast={showToast}
+      />
+      <SignalFeedDrawer
+        open={signalOpen}
+        onClose={() => setSignalOpen(false)}
+        persona={persona}
+        inbox={inbox}
+        onInboxChange={() => setInbox(loadInbox())}
+        onDraft={handleDraftFromInbox}
         onToast={showToast}
       />
       <ToastStack toasts={toasts} />

@@ -589,3 +589,135 @@ export async function generateImagePromptWithAI(text) {
   if (!parsed.imagePrompt?.trim()) throw new Error('Model response was missing an image prompt.');
   return parsed.imagePrompt.trim();
 }
+
+const PERSONA_SCHEMA = {
+  type: 'object',
+  properties: {
+    interests: { type: 'array', items: { type: 'string' } },
+    tones: { type: 'array', items: { type: 'string' } },
+    mentalModels: { type: 'array', items: { type: 'string' } },
+    antiPatterns: { type: 'string' },
+  },
+  required: ['interests', 'tones', 'mentalModels', 'antiPatterns'],
+  additionalProperties: false,
+};
+
+// Persona Starter: turns a few plain-language answers into the four Persona
+// Panel fields, for someone who doesn't yet know what their "mental
+// models" or "anti-patterns" are.
+const PERSONA_SYSTEM_PROMPT = `You help a person set up a writing persona for building a personal brand online. They will answer a few plain-language questions about what they build, who it's for, what annoys them, how they sound, and one rule they live by. Turn their answers into four fields:
+
+- interests: 3-6 short topic tags (1-4 words each) — what they write about.
+- tones: 3-6 short voice tags (1-3 words each) — how they sound. Keep any tones they explicitly chose.
+- mentalModels: 2-5 short lenses or rules they reason through (2-7 words each), phrased the way they would say it, drawn from their answers.
+- antiPatterns: one comma-separated line of plain rules starting with "no ..." — things their writing should never do, drawn mostly from what annoys them.
+
+Rules:
+- Use only what their answers support. Never invent expertise, credentials, or interests they didn't express.
+- Plain words. No buzzwords, no hype.
+
+Respond only in the required structured format.`;
+
+function buildPersonaUserPrompt(answers) {
+  return [
+    `What they build: ${answers.build || '(no answer)'}`,
+    `Who it's for: ${answers.audience || '(no answer)'}`,
+    `What annoys them about how people talk about AI: ${answers.annoyances || '(no answer)'}`,
+    `How they sound (chosen tones): ${(answers.tones || []).join(', ') || '(none chosen)'}`,
+    `One rule for deciding if a tool is worth it: ${answers.rule || '(no answer)'}`,
+  ].join('\n');
+}
+
+// Returns { interests, tones, mentalModels, antiPatterns }. Throws on any
+// failure — callers fall back to a local heuristic.
+export async function generatePersonaWithAI(answers) {
+  const response = await createMessage({
+    model: MODEL,
+    max_tokens: 1024,
+    thinking: { type: 'adaptive' },
+    output_config: {
+      effort: 'medium',
+      format: { type: 'json_schema', schema: PERSONA_SCHEMA },
+    },
+    system: PERSONA_SYSTEM_PROMPT,
+    messages: [{ role: 'user', content: buildPersonaUserPrompt(answers) }],
+  });
+
+  if (response.stop_reason === 'refusal') throw new Error('The model declined to build a persona from these answers.');
+
+  const textBlock = response.content.find((b) => b.type === 'text');
+  if (!textBlock) throw new Error('No text content returned from the model.');
+
+  const parsed = JSON.parse(textBlock.text);
+  if (!Array.isArray(parsed.interests) || !Array.isArray(parsed.tones) || !Array.isArray(parsed.mentalModels)) {
+    throw new Error('Model response was missing persona fields.');
+  }
+  return parsed;
+}
+
+const FEED_ANGLES_SCHEMA = {
+  type: 'object',
+  properties: {
+    angles: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { id: { type: 'string' }, note: { type: 'string' } },
+        required: ['id', 'note'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['angles'],
+  additionalProperties: false,
+};
+
+// Signal Feed: one plain-language "so what for a small business owner?"
+// line per news item. Deliberately allowed to say an item doesn't matter
+// for SMBs — an honest "low relevance" beats a forced angle, since these
+// notes feed the user's own thinking, not a post directly.
+function buildFeedAnglesSystemPrompt(persona) {
+  return `You help someone who builds practical AI tools for small and medium businesses stay informed. For each news item you're given, write ONE plain-language sentence (max 160 characters) answering: "So what does this mean for a small or medium business owner?"
+
+Their focus areas: ${persona.interests.join(', ') || 'AI tools for small businesses'}.
+
+Rules:
+- Be concrete: a cost, a workflow, a risk, a new option they now have.
+- If the item genuinely doesn't matter to a small business, start with "Low relevance:" and say why in a few words. Never force an angle.
+- Never invent facts beyond the title and summary given.
+- No hype, no buzzwords. Never use: ${BANNED_LANGUAGE_PROMPT_BLOCK}.
+- Return one entry per item, using the exact id given.
+
+Respond only in the required structured format.`;
+}
+
+function buildFeedAnglesUserPrompt(items) {
+  return items
+    .map((item) => `id: ${item.id}\ntitle: ${item.title}\nsource: ${item.source}\nsummary: ${item.summary || '(none)'}`)
+    .join('\n\n');
+}
+
+// Returns [{ id, note }]. Throws on any failure — the feed simply shows no
+// notes rather than fabricated ones.
+export async function generateFeedAnglesWithAI(items, persona) {
+  const response = await createMessage({
+    model: MODEL,
+    max_tokens: 2048,
+    thinking: { type: 'adaptive' },
+    output_config: {
+      effort: 'low',
+      format: { type: 'json_schema', schema: FEED_ANGLES_SCHEMA },
+    },
+    system: buildFeedAnglesSystemPrompt(persona),
+    messages: [{ role: 'user', content: buildFeedAnglesUserPrompt(items) }],
+  });
+
+  if (response.stop_reason === 'refusal') throw new Error('The model declined to annotate these items.');
+
+  const textBlock = response.content.find((b) => b.type === 'text');
+  if (!textBlock) throw new Error('No text content returned from the model.');
+
+  const parsed = JSON.parse(textBlock.text);
+  if (!Array.isArray(parsed.angles)) throw new Error('Model response was missing angles.');
+  return parsed.angles;
+}

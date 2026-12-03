@@ -34,7 +34,7 @@ function isAllowedOrigin(origin: string | null): boolean {
   if (hostname.endsWith('.vercel.app')) return true;
 
   const customDomain = process.env.ALLOWED_ORIGIN;
-  if (customDomain && hostname === customDomain) return true;
+  if (customDomain && (hostname === customDomain || hostname === `www.${customDomain}`)) return true;
 
   return false;
 }

@@ -431,3 +431,24 @@ export function generateImagePromptMock(text) {
 
   return `A high-concept editorial illustration visualizing this idea: "${short}" — minimalist composition, single bold focal metaphor, generous negative space, muted indigo-and-charcoal palette, soft studio lighting, no text or logos in frame. Style reference: modern tech-editorial cover art, in the spirit of a Bloomberg Businessweek or MIT Technology Review illustration. Square or 16:9 crop, clean enough to work as a LinkedIn/X header graphic or Canva template background.`;
 }
+
+// Fallback for the Persona Starter when there's no reasoning engine —
+// splits the user's own answers into tags. It only reuses their words, it
+// never invents interests or rules they didn't state.
+function splitPhrases(text) {
+  return (text || '')
+    .split(/,|;|\n|\band\b|\bor\b/i)
+    .map((s) => s.trim().replace(/^(e\.g\.|eg|like)\s+/i, '').replace(/[."']+$/g, ''))
+    .filter((s) => s.length > 2)
+    .map((s) => truncate(s, 40));
+}
+
+export function generatePersonaMock(answers) {
+  const interests = [...new Set([...splitPhrases(answers.build), ...splitPhrases(answers.audience)])].slice(0, 6);
+  const tones = answers.tones?.length ? answers.tones : ['Plain-spoken'];
+  const mentalModels = answers.rule?.trim() ? [truncate(answers.rule.trim().replace(/[.]+$/, ''), 60)] : [];
+  const antiPatterns = splitPhrases(answers.annoyances)
+    .map((p) => (/^no\b/i.test(p) ? p : `no ${p.charAt(0).toLowerCase()}${p.slice(1)}`))
+    .join(', ');
+  return { interests, tones, mentalModels, antiPatterns };
+}

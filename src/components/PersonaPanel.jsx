@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import TagInput from './TagInput.jsx';
+import PersonaStarterModal from './PersonaStarterModal.jsx';
 
 const INTEREST_SUGGESTIONS = [
   'AI/Technology',
@@ -34,8 +36,9 @@ const MENTAL_MODEL_SUGGESTIONS = [
 
 // Compact popover — expands over the drop zone instead of pushing it down,
 // so the studio layout stays scroll-free even with a full persona open.
-export default function PersonaPanel({ persona, onChange, open, onToggle }) {
+export default function PersonaPanel({ persona, onChange, open, onToggle, onToast }) {
   const setTags = (key) => (tags) => onChange({ ...persona, [key]: tags });
+  const [starterOpen, setStarterOpen] = useState(false);
 
   return (
     <div className="relative shrink-0">
@@ -60,6 +63,18 @@ export default function PersonaPanel({ persona, onChange, open, onToggle }) {
 
       {open && (
         <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-[70vh] space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-neutral-900/95 p-4 shadow-2xl shadow-black/40 backdrop-blur">
+          <button
+            type="button"
+            onClick={() => setStarterOpen(true)}
+            className="flex w-full items-center justify-between gap-3 rounded-xl border border-indigo-400/25 bg-indigo-500/[0.07] px-3 py-2.5 text-left transition hover:border-indigo-400/45 hover:bg-indigo-500/[0.12]"
+          >
+            <span>
+              <span className="block text-xs font-semibold text-indigo-200">Not sure what to put here?</span>
+              <span className="block text-[11px] text-indigo-300/70">Use the Persona Starter — a template or 5 quick questions.</span>
+            </span>
+            <span className="shrink-0 text-xs font-medium text-indigo-300">Start →</span>
+          </button>
+
           <TagInput
             label="Core Interests & Topics"
             description="What you naturally gravitate toward writing about."
@@ -104,6 +119,13 @@ export default function PersonaPanel({ persona, onChange, open, onToggle }) {
           </div>
         </div>
       )}
+
+      <PersonaStarterModal
+        open={starterOpen}
+        onClose={() => setStarterOpen(false)}
+        onApply={(next) => onChange({ ...persona, ...next })}
+        onToast={onToast}
+      />
     </div>
   );
 }

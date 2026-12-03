@@ -86,8 +86,10 @@ VITE_AI_BASE_URL=              # optional: alt base URL, tier 1 (direct SDK) onl
 Set `ANTHROPIC_API_KEY` in your Vercel project's Environment Variables (not
 in a client-bundled `VITE_`-prefixed var) — that's the master key every
 visitor without their own key rides on. `ALLOWED_ORIGIN` only matters if
-you attach a custom domain; `*.vercel.app` and localhost are always
-allowed.
+you attach a custom domain (set the bare hostname, e.g. `focusedfool.com` —
+the `www.` subdomain is accepted automatically); `*.vercel.app` and
+localhost are always allowed. Both `/api/claude` and `/api/feed` use the
+same rule.
 
 ## Persona & Interest Context
 
@@ -103,6 +105,72 @@ free-form sections — type anything and hit Enter, no fixed checkbox list:
 
 All of it — plus the selected input mode — is saved to `localStorage` and
 restored on refresh.
+
+### Persona Starter (don't know your persona yet?)
+
+Most people can't name their own "mental models" or "anti-patterns" up
+front. The **"Not sure what to put here?"** button at the top of the
+expanded Persona panel (`src/components/PersonaStarterModal.jsx`) offers two
+ways in:
+
+- **Start from a template** (`src/lib/personaTemplates.js`) — currently
+  *Local AI tools for small businesses*, a ready-made persona for building
+  practical, private AI tools for SMBs in public on X.
+- **Answer 5 quick questions** in plain language (what you build, who it's
+  for, what annoys you about how people talk about AI, one rule you live
+  by, how a friend would describe the way you talk). Live AI turns the
+  answers into the four persona fields (`generatePersonaFromAnswers()`); the
+  offline fallback only splits your own words into tags — it never invents
+  interests or rules you didn't state.
+
+Either way you get a preview before anything is applied, and applying
+replaces the current persona. Treat it as a first draft: every phrase you
+delete from a generated post is an anti-pattern worth adding; every rewrite
+that feels right is a tone worth keeping.
+
+## Signal Feed & weekly Inbox
+
+The radio-wave icon in the header opens a drawer
+(`src/components/SignalFeedDrawer.jsx`) with two tabs, built around a
+*capture during the week, draft once a week* rhythm.
+
+**Signal Feed** — AI and small-business news from an allowlist of sources
+(Hacker News · AI, TechCrunch AI, The Verge AI, VentureBeat AI, Simon
+Willison, Hugging Face Blog, r/LocalLLaMA, r/smallbusiness — toggle them
+under *Sources*):
+
+- Fetched server-side by a new Edge Function, `api/feed.js` (same POST-only
+  + Origin allowlist rules as `api/claude.ts`), using the dependency-free
+  RSS/Atom parser in `api/_lib/feedCore.js`. The client only ever sends
+  source *ids*, never URLs, so the endpoint can't be used as an open proxy.
+  One failing source never fails the feed — the status line reports how
+  many loaded and hovering it lists which didn't.
+- **For my niche** ranks items against a small-business / local-AI
+  vocabulary plus your Persona interests (`src/lib/signalFeed.js`). An item
+  needs at least **two distinct** keyword matches to count — a single
+  generic word like "chatbot" was pulling in consumer celebrity apps.
+  **Everything** shows the unfiltered feed.
+- **Add SMB angles** asks live AI for one plain sentence per visible item:
+  *so what does this mean for a small business owner?* It's allowed to say
+  "Low relevance". There's deliberately **no mock fallback** here — a
+  template can't know what a news item means for a business, and a fake
+  note is worse than none.
+- **Contemplate** on any item asks for **your own take** first (the save
+  buttons stay disabled until you write one). *Save to Inbox* keeps it for
+  later; *Draft now* sends it straight to the Drop Zone.
+- Results are cached in `localStorage` for 30 minutes per source selection,
+  so reopening the drawer doesn't refetch.
+
+**Inbox** (`src/lib/inbox.js`, key `engine1.inbox`) — everything you saved
+from the feed plus quick thoughts captured directly, grouped into *This
+week* and *Earlier*. **Draft** loads the entry into the Drop Zone — your
+take first, then the news item as context, with its link on its own line
+so it gets enriched like any pasted URL — and marks it *Drafted*. The
+header icon shows a badge with the number of undrafted ideas.
+
+**Local dev:** plain `npm run dev` serves `/api/feed` too, through a small
+dev-only middleware in `vite.config.js` that runs the same feed code — no
+`vercel dev` needed for the feed (unlike `/api/claude`).
 
 ## Link handling
 
